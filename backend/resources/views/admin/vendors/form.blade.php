@@ -195,9 +195,74 @@
 
             <!-- Interactive Map Picker + Search + Google Maps Link Parser -->
             <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+            <style>
+                @keyframes ucoGeofencePulse {
+                    0% {
+                        transform: translate(-50%, -50%) scale(0.65);
+                        opacity: 0.9;
+                    }
+                    70% {
+                        transform: translate(-50%, -50%) scale(1.75);
+                        opacity: 0.18;
+                    }
+                    100% {
+                        transform: translate(-50%, -50%) scale(2.0);
+                        opacity: 0;
+                    }
+                }
+                .uco-map-pin-icon {
+                    background: transparent;
+                    border: none;
+                }
+                .uco-pin-wrap {
+                    position: relative;
+                    width: 44px;
+                    height: 44px;
+                }
+                .uco-pin-ring {
+                    position: absolute;
+                    left: 50%;
+                    top: 50%;
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 9999px;
+                    border: 2.5px solid #4B6700;
+                    background: rgba(182, 245, 0, 0.35);
+                    animation: ucoGeofencePulse 2.2s ease-out infinite;
+                    pointer-events: none;
+                }
+                .uco-pin-core {
+                    position: absolute;
+                    left: 50%;
+                    top: 50%;
+                    transform: translate(-50%, -50%);
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 9999px;
+                    background: #1A1C19;
+                    border: 3px solid #B6F500;
+                    box-shadow: 0 2px 10px rgba(26, 28, 25, 0.45), 0 0 0 3px rgba(255, 255, 255, 0.85);
+                }
+                .uco-pin-dot {
+                    position: absolute;
+                    left: 50%;
+                    top: 50%;
+                    transform: translate(-50%, -50%);
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 9999px;
+                    background: #B6F500;
+                }
+            </style>
             <div class="p-4 rounded-2xl bg-[#F5F5F3] space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="text-xs font-bold text-[#141513]">Pick Vendor Location (No Manual Typing Needed)</div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="text-xs font-bold text-[#141513]">Pick Vendor Location (No Manual Typing Needed)</div>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#B6F500]/40 border border-[#B6F500] text-[#141513] text-[11px] font-bold">
+                            <span class="w-2 h-2 rounded-full bg-[#4B6700] animate-pulse"></span>
+                            200m Geofence Radius
+                        </span>
+                    </div>
                     <button type="button" onclick="useBrowserGps()"
                             class="px-3.5 py-1.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90">
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
@@ -665,13 +730,46 @@
         const defaultLat = parseFloat(latInput.value) || 5.6037;
         const defaultLng = parseFloat(lngInput.value) || -0.1870;
 
-        const map = L.map('vendor_map').setView([defaultLat, defaultLng], latInput.value ? 16 : 12);
+        const map = L.map('vendor_map').setView([defaultLat, defaultLng], latInput.value ? 16 : 15);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
             attribution: '&copy; OpenStreetMap'
         }).addTo(map);
 
-        const marker = L.marker([defaultLat, defaultLng], { draggable: true }).addTo(map);
+        const vendorPinIcon = L.divIcon({
+            className: 'uco-map-pin-icon',
+            html: '<div class="uco-pin-wrap"><div class="uco-pin-ring"></div><div class="uco-pin-core"><div class="uco-pin-dot"></div></div></div>',
+            iconSize: [44, 44],
+            iconAnchor: [22, 22],
+        });
+
+        const geofenceCircle = L.circle([defaultLat, defaultLng], {
+            radius: 200,
+            color: '#4B6700',
+            weight: 2.2,
+            opacity: 0.85,
+            dashArray: '6, 5',
+            fillColor: '#B6F500',
+            fillOpacity: 0.22,
+            interactive: false,
+        }).addTo(map);
+
+        // Gently breathe border/fill between lighter and darker green to highlight included 200m radius
+        let pulsePhase = 0;
+        setInterval(() => {
+            pulsePhase += 0.14;
+            const wave = (Math.sin(pulsePhase) + 1) / 2; // 0..1
+            geofenceCircle.setStyle({
+                opacity: 0.42 + wave * 0.52,
+                fillOpacity: 0.10 + wave * 0.20,
+                weight: 1.8 + wave * 1.0,
+            });
+        }, 75);
+
+        const marker = L.marker([defaultLat, defaultLng], {
+            draggable: true,
+            icon: vendorPinIcon,
+        }).addTo(map);
         setTimeout(() => map.invalidateSize(), 250);
 
         function setCoords(lat, lng, zoom = null, msg = null) {
@@ -680,6 +778,7 @@
             latInput.value = fixedLat;
             lngInput.value = fixedLng;
             marker.setLatLng([fixedLat, fixedLng]);
+            geofenceCircle.setLatLng([fixedLat, fixedLng]);
             if (zoom) {
                 map.setView([fixedLat, fixedLng], zoom);
             } else {
@@ -691,10 +790,13 @@
             }
         }
 
-        map.on('click', (e) => setCoords(e.latlng.lat, e.latlng.lng, null, 'Pin updated from map click.'));
+        map.on('click', (e) => setCoords(e.latlng.lat, e.latlng.lng, map.getZoom() < 15 ? 16 : null, 'Pin & 200m geofence updated from map click.'));
+        marker.on('drag', (e) => {
+            geofenceCircle.setLatLng(e.target.getLatLng());
+        });
         marker.on('dragend', () => {
             const pos = marker.getLatLng();
-            setCoords(pos.lat, pos.lng, null, 'Pin updated from drag.');
+            setCoords(pos.lat, pos.lng, null, 'Pin & 200m geofence updated from drag.');
         });
 
         function syncMapFromInputs() {
@@ -702,6 +804,7 @@
             const lng = parseFloat(lngInput.value);
             if (!isNaN(lat) && !isNaN(lng)) {
                 marker.setLatLng([lat, lng]);
+                geofenceCircle.setLatLng([lat, lng]);
                 map.setView([lat, lng], 16);
             }
         }
