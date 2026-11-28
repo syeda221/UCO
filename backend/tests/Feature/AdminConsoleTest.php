@@ -31,6 +31,11 @@ class AdminConsoleTest extends TestCase
 
     public function test_admin_can_login_and_view_clean_empty_dashboard(): void
     {
+        $this->get('/login')
+            ->assertStatus(200)
+            ->assertSee('Admin Sign In')
+            ->assertSee('UCO Traceability Platform');
+
         $admin = $this->createAdmin();
 
         $this->post('/login', [
@@ -42,7 +47,13 @@ class AdminConsoleTest extends TestCase
             ->get(route('admin.dashboard'))
             ->assertStatus(200)
             ->assertSee('Overview')
+            ->assertSee('Daily Collection Volume (Liters)')
             ->assertSee('No collectors created yet.');
+
+        $this->actingAs($admin)
+            ->get(route('admin.collectors.index'))
+            ->assertStatus(200)
+            ->assertSee('autocomplete="new-password"', false);
     }
 
     public function test_collector_is_forbidden_from_admin_console(): void

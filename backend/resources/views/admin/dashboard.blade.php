@@ -20,16 +20,62 @@
         $totalComplianceAlerts = $expiringMous->count() + $expiringIsccs->count() + $flaggedCount;
         $weeklyTotal = collect($dailyChart)->sum('liters');
         $dailyAvg = count($dailyChart) > 0 ? round($weeklyTotal / count($dailyChart), 1) : 0;
-        $maxLiters = max(1, collect($dailyChart)->max('liters'));
+        $maxChartValue = collect($dailyChart)->max('liters');
+        $chartScaleMax = max(1, (float) $maxChartValue);
+
+        $hotelCount = $tierCounts['hotel'] ?? 0;
+        $restCount = $tierCounts['restaurant'] ?? 0;
+        $streetCount = $tierCounts['street'] ?? 0;
+        $tierTotal = max(1, $hotelCount + $restCount + $streetCount);
+
+        // Compute dynamic SVG coordinates for the 7-day curve chart
+        $chartPoints = [];
+        $countDays = count($dailyChart);
+        $peakIndex = 0;
+        $peakVal = -1;
+        foreach (array_values($dailyChart) as $idx => $d) {
+            $x = $countDays > 1 ? round(36 + ($idx / ($countDays - 1)) * 628, 1) : 350;
+            $val = (float) $d['liters'];
+            if ($val > $peakVal) {
+                $peakVal = $val;
+                $peakIndex = $idx;
+            }
+            $y = $maxChartValue > 0
+                ? round(162 - (($val / $chartScaleMax) * 114), 1)
+                : 158;
+            $chartPoints[] = [
+                'x' => $x,
+                'y' => $y,
+                'liters' => $val,
+                'label' => $d['label'],
+                'date' => $d['date'],
+            ];
+        }
+
+        $linePath = '';
+        $areaPath = '';
+        if (count($chartPoints) >= 2) {
+            $linePath = 'M ' . $chartPoints[0]['x'] . ',' . $chartPoints[0]['y'];
+            for ($i = 0; $i < count($chartPoints) - 1; $i++) {
+                $p0 = $chartPoints[$i];
+                $p1 = $chartPoints[$i + 1];
+                $cx = round(($p0['x'] + $p1['x']) / 2, 1);
+                $linePath .= " C {$cx},{$p0['y']} {$cx},{$p1['y']} {$p1['x']},{$p1['y']}";
+            }
+            $lastPt = end($chartPoints);
+            $areaPath = $linePath . " L {$lastPt['x']},182 L {$chartPoints[0]['x']},182 Z";
+        }
+        $peakPt = $chartPoints[$peakIndex] ?? ['x' => 350, 'y' => 158, 'liters' => 0, 'label' => 'Today'];
     @endphp
 
-    <!-- Row 1: Vibrant Stitch KPI Cards -->
+    <!-- Row 1: High-Contrast Stitch Telemetry Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
-        <!-- Card 1: Signature Electric Volt Hero Card -->
-        <div class="bg-[#B6F500] text-[#141513] rounded-[24px] p-6 shadow-sm flex flex-col justify-between">
-            <div class="flex items-start justify-between gap-3">
+        <!-- Card 1: Vibrant Volt Hero Card with Subtle Radial Accent -->
+        <div class="relative overflow-hidden bg-[#B6F500] text-[#141513] rounded-[24px] p-6 shadow-sm flex flex-col justify-between">
+            <div class="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-white/25 pointer-events-none"></div>
+            <div class="relative z-10 flex items-start justify-between gap-3">
                 <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#141513]/75">Total Liters Collected</div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-[#141513]/75">Total Volume Collected</div>
                     <div class="font-display font-extrabold text-3xl mt-2 tracking-tight">
                         {{ number_format($totalLiters, 1) }} <span class="text-base font-bold">L</span>
                     </div>
@@ -40,16 +86,16 @@
                     </svg>
                 </div>
             </div>
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <div class="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1C19] text-[#B6F500] text-[11px] font-bold">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
                     Verified collected volume
                 </span>
-                <span class="text-xs font-bold text-[#141513]/80">~{{ number_format($totalLiters * 0.92, 0) }} kg</span>
+                <span class="text-xs font-extrabold text-[#141513]">~{{ number_format($totalLiters * 0.92, 0) }} kg</span>
             </div>
         </div>
 
-        <!-- Card 2: Active Vendors -->
+        <!-- Card 2: Active Vendors + Tier Distribution Bar -->
         <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
             <div class="flex items-start justify-between gap-3">
                 <div>
@@ -58,17 +104,24 @@
                         {{ $activeVendorsCount }} <span class="text-base font-semibold text-[#7A7D78]">/ {{ $totalVendorsCount }}</span>
                     </div>
                 </div>
-                <div class="w-11 h-11 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
+                <div class="w-11 h-11 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
                         <polyline points="9 22 9 12 15 12 15 22"/>
                     </svg>
                 </div>
             </div>
-            <div class="mt-4 flex flex-wrap gap-1.5 text-[11px] font-bold">
-                <span class="px-2.5 py-1 rounded-full bg-[#F5F5F3] text-[#141513]">H: {{ $tierCounts['hotel'] ?? 0 }}</span>
-                <span class="px-2.5 py-1 rounded-full bg-[#F5F5F3] text-[#141513]">R: {{ $tierCounts['restaurant'] ?? 0 }}</span>
-                <span class="px-2.5 py-1 rounded-full bg-[#F5F5F3] text-[#141513]">S: {{ $tierCounts['street'] ?? 0 }}</span>
+            <div class="mt-4 space-y-2">
+                <div class="w-full h-1.5 rounded-full bg-[#F5F5F3] overflow-hidden flex">
+                    <div class="h-full bg-[#1A1C19]" style="width: {{ round(($hotelCount / $tierTotal) * 100) }}%"></div>
+                    <div class="h-full bg-[#B6F500]" style="width: {{ round(($restCount / $tierTotal) * 100) }}%"></div>
+                    <div class="h-full bg-amber-400" style="width: {{ round(($streetCount / $tierTotal) * 100) }}%"></div>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#F5F5F3] text-[#141513]">Hotels: {{ $hotelCount }}</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#B6F500]/30 text-[#141513]">Rest: {{ $restCount }}</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800">Street: {{ $streetCount }}</span>
+                </div>
             </div>
         </div>
 
@@ -79,18 +132,19 @@
                     <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Pickups Today</div>
                     <div class="font-display font-extrabold text-3xl mt-2 text-[#141513]">{{ $todayPickupsCount }}</div>
                 </div>
-                <div class="w-11 h-11 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
+                <div class="w-11 h-11 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
                         <rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 4h3v3h-3z"/>
                     </svg>
                 </div>
             </div>
-            <div class="mt-4">
+            <div class="mt-4 flex items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B6F500]/25 text-[#141513] text-[11px] font-bold">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#1A1C19]"></span>
                     {{ $activeContainersCount }} active QR containers
                 </span>
+                <a href="{{ route('admin.containers.index') }}" class="text-xs font-bold underline text-[#141513]">QR</a>
             </div>
         </div>
 
@@ -98,22 +152,65 @@
         <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
             <div class="flex items-start justify-between gap-3">
                 <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Compliance &amp; Field Alerts</div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Compliance &amp; Alerts</div>
                     <div class="font-display font-extrabold text-3xl mt-2 {{ $totalComplianceAlerts > 0 ? 'text-amber-700' : 'text-[#141513]' }}">
                         {{ $totalComplianceAlerts }}
                     </div>
                 </div>
-                <div class="w-11 h-11 rounded-2xl {{ $totalComplianceAlerts > 0 ? 'bg-amber-100 text-amber-800' : 'bg-[#B6F500] text-[#141513]' }} flex items-center justify-center shrink-0">
+                <div class="w-11 h-11 rounded-2xl {{ $totalComplianceAlerts > 0 ? 'bg-amber-100 text-amber-800' : 'bg-[#B6F500]/35 text-[#141513]' }} flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
                         <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
                     </svg>
                 </div>
             </div>
-            <div class="mt-4 text-xs font-medium text-[#5D5F5B]">
-                {{ $expiringMous->count() }} MOUs &bull; {{ $expiringIsccs->count() }} ISCC &bull; {{ $expiringDocsCount }} docs &bull; {{ $flaggedCount }} pickups
+            <div class="mt-4 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#5D5F5B]">
+                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $expiringMous->count() }} MOUs</span>
+                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $expiringIsccs->count() }} ISCC</span>
+                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $expiringDocsCount }} docs</span>
+                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $flaggedCount }} flags</span>
             </div>
         </div>
+    </div>
+
+    <!-- Quick Operations Command Row -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        <a href="{{ route('admin.vendors.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-[#B6F500]/25 text-[#141513] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                </span>
+                <span class="text-xs font-bold text-[#141513]">Vendors Directory</span>
+            </div>
+            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+        </a>
+        <a href="{{ route('admin.containers.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/></svg>
+                </span>
+                <span class="text-xs font-bold text-[#141513]">Containers &amp; QR</span>
+            </div>
+            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+        </a>
+        <a href="{{ route('admin.collectors.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-[#B6F500]/25 text-[#141513] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+                </span>
+                <span class="text-xs font-bold text-[#141513]">Field Collectors</span>
+            </div>
+            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+        </a>
+        <a href="{{ route('admin.events.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </span>
+                <span class="text-xs font-bold text-[#141513]">Collection Events</span>
+            </div>
+            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+        </a>
     </div>
 
     @if(($expiringMous->count() + $expiringIsccs->count()) > 0)
@@ -138,20 +235,18 @@
         </div>
     @endif
 
-    <!-- Row 2: Charcoal Chart Card + Collector Sync Health -->
+    <!-- Row 2: Stitch Charcoal Glowing SVG Area Chart + Collector Sync Health -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <div class="lg:col-span-2 bg-[#1A1C19] text-white rounded-[24px] p-6 shadow-md flex flex-col justify-between">
+        <div class="lg:col-span-2 bg-[#1A1C19] text-white rounded-[24px] p-6 shadow-md flex flex-col justify-between relative overflow-hidden">
             <div>
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
                             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+                                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
                             </svg>
                         </div>
-                        <div>
-                            <h2 class="font-display font-bold text-lg text-white">Daily Collection Volume (Liters)</h2>
-                        </div>
+                        <h2 class="font-display font-bold text-lg text-white">Daily Collection Volume (Liters)</h2>
                     </div>
                     <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#272A25] text-[#B6F500] text-xs font-bold">
                         <span class="w-2 h-2 rounded-full bg-[#B6F500] shadow-[0_0_8px_#B6F500]"></span>
@@ -159,7 +254,7 @@
                     </span>
                 </div>
 
-                <div class="grid grid-cols-3 gap-3 p-3.5 rounded-2xl bg-white/5 mb-6">
+                <div class="grid grid-cols-3 gap-3 p-3.5 rounded-2xl bg-white/5 mb-4">
                     <div>
                         <div class="text-[11px] text-[#A3A6A0] uppercase tracking-wider">7-Day Total</div>
                         <div class="font-display font-bold text-base text-white mt-0.5">{{ number_format($weeklyTotal, 1) }} L</div>
@@ -175,19 +270,54 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-7 gap-3 items-end h-44 pt-2 border-b border-white/10 pb-3">
-                @foreach($dailyChart as $day)
-                    @php
-                        $pct = $day['liters'] > 0 ? max(10, round(($day['liters'] / $maxLiters) * 100)) : 5;
-                        $isPeak = $day['liters'] > 0 && $day['liters'] >= $maxLiters;
-                    @endphp
-                    <div class="flex flex-col items-center gap-2 h-full justify-end">
-                        <div class="text-[11px] font-semibold {{ $isPeak ? 'text-[#B6F500]' : 'text-[#A3A6A0]' }}">
-                            {{ $day['liters'] > 0 ? $day['liters'] . 'L' : '0' }}
-                        </div>
-                        <div class="w-full max-w-[38px] rounded-xl transition-all {{ $day['liters'] > 0 ? 'bg-[#B6F500] shadow-[0_0_16px_rgba(182,245,0,0.3)]' : 'bg-[#2C2F2A]' }}"
-                             style="height: {{ $pct }}%"></div>
-                        <div class="text-xs font-semibold {{ $isPeak ? 'text-[#B6F500]' : 'text-[#D6D8D2]' }}">{{ $day['label'] }}</div>
+            <!-- Dynamic Stitch Glowing Curve SVG Chart -->
+            <div class="w-full relative h-[195px]">
+                <svg class="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 700 195">
+                    <defs>
+                        <linearGradient id="ucoVoltArea" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stop-color="#B6F500" stop-opacity="0.34"/>
+                            <stop offset="65%" stop-color="#B6F500" stop-opacity="0.08"/>
+                            <stop offset="100%" stop-color="#B6F500" stop-opacity="0"/>
+                        </linearGradient>
+                        <filter id="ucoVoltGlow" x="-15%" y="-20%" width="130%" height="140%">
+                            <feGaussianBlur stdDeviation="3" result="blur"/>
+                            <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+                        </filter>
+                    </defs>
+
+                    <!-- Subtle Dashed Grid Lines -->
+                    <line x1="20" y1="42" x2="680" y2="42" stroke="#FFFFFF" stroke-opacity="0.08" stroke-dasharray="4 4"/>
+                    <line x1="20" y1="98" x2="680" y2="98" stroke="#FFFFFF" stroke-opacity="0.08" stroke-dasharray="4 4"/>
+                    <line x1="20" y1="158" x2="680" y2="158" stroke="#FFFFFF" stroke-opacity="0.12" stroke-dasharray="4 4"/>
+
+                    @if($areaPath !== '')
+                        <path d="{{ $areaPath }}" fill="url(#ucoVoltArea)"/>
+                        <path d="{{ $linePath }}" fill="none" stroke="#B6F500" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" filter="url(#ucoVoltGlow)"/>
+                    @endif
+
+                    @foreach($chartPoints as $idx => $pt)
+                        @if($idx === $peakIndex && $pt['liters'] > 0)
+                            <circle cx="{{ $pt['x'] }}" cy="{{ $pt['y'] }}" r="6.5" fill="#B6F500" stroke="#FFFFFF" stroke-width="2"/>
+                            @php $badgeX = max(10, min(570, $pt['x'] - 55)); @endphp
+                            <g transform="translate({{ $badgeX }}, {{ max(4, $pt['y'] - 38) }})">
+                                <rect width="110" height="24" rx="8" fill="#2F3130" opacity="0.96"/>
+                                <text x="55" y="16" text-anchor="middle" fill="#B6F500" font-size="11" font-weight="700" font-family="DM Sans, sans-serif">
+                                    {{ $pt['label'] }}: {{ number_format($pt['liters'], 1) }}L
+                                </text>
+                            </g>
+                        @else
+                            <circle cx="{{ $pt['x'] }}" cy="{{ $pt['y'] }}" r="4.5" fill="#1A1C19" stroke="#B6F500" stroke-width="2.5"/>
+                        @endif
+                    @endforeach
+                </svg>
+            </div>
+
+            <!-- X-Axis Real Day Labels -->
+            <div class="grid grid-cols-7 gap-2 pt-2 text-center text-[11px] font-semibold">
+                @foreach($chartPoints as $idx => $pt)
+                    <div class="{{ $idx === $peakIndex && $pt['liters'] > 0 ? 'text-[#B6F500]' : 'text-[#A3A6A0]' }}">
+                        <div>{{ $pt['label'] }}</div>
+                        <div class="text-[10px] opacity-80">{{ number_format($pt['liters'], 1) }}L</div>
                     </div>
                 @endforeach
             </div>
