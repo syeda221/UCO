@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('title', 'Overview Dashboard')
-@section('heading', 'Field Capture Overview')
+@section('heading', 'Overview')
 
 @section('header_actions')
     <a href="{{ route('admin.vendors.create') }}"
@@ -43,17 +43,17 @@
             <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1C19] text-[#B6F500] text-[11px] font-bold">
                     <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
-                    Effective non-superseded volume
+                    Verified collected volume
                 </span>
                 <span class="text-xs font-bold text-[#141513]/80">~{{ number_format($totalLiters * 0.92, 0) }} kg</span>
             </div>
         </div>
 
-        <!-- Card 2: Active Pilot Vendors -->
+        <!-- Card 2: Active Vendors -->
         <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
             <div class="flex items-start justify-between gap-3">
                 <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Active Pilot Vendors</div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Active Vendors</div>
                     <div class="font-display font-extrabold text-3xl mt-2 text-[#141513]">
                         {{ $activeVendorsCount }} <span class="text-base font-semibold text-[#7A7D78]">/ {{ $totalVendorsCount }}</span>
                     </div>
@@ -150,13 +150,12 @@
                             </svg>
                         </div>
                         <div>
-                            <div class="text-xs text-[#A3A6A0] font-medium">Last 7 Days Telemetry</div>
                             <h2 class="font-display font-bold text-lg text-white">Daily Collection Volume (Liters)</h2>
                         </div>
                     </div>
                     <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#272A25] text-[#B6F500] text-xs font-bold">
                         <span class="w-2 h-2 rounded-full bg-[#B6F500] shadow-[0_0_8px_#B6F500]"></span>
-                        Live DB
+                        Live
                     </span>
                 </div>
 
@@ -251,13 +250,10 @@
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                     </svg>
                 </span>
-                <div>
-                    <h2 class="font-display font-bold text-base">Latest Synced Collection Events</h2>
-                    <div class="text-xs text-[#7A7D78]">Tamper-evident custody entries synced from field collectors</div>
-                </div>
+                <h2 class="font-display font-bold text-base">Latest Synced Collection Events</h2>
             </div>
             <a href="{{ route('admin.events.index') }}" class="px-4 py-1.5 rounded-full bg-[#F5F5F3] text-xs font-bold text-[#141513] hover:bg-[#B6F500] transition">
-                View Full Ledger &rarr;
+                View All &rarr;
             </a>
         </div>
 

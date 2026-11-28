@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'Admin Console') — UCO Trace Ghana</title>
+    <title>@yield('title', 'Admin Console') — UCO Trace</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
@@ -22,11 +22,8 @@
                         </svg>
                     </div>
                     <div class="min-w-0 flex-1">
-                        <div class="flex items-center gap-1.5">
-                            <span class="font-display font-extrabold text-base leading-tight text-[#141513]">UCO Trace</span>
-                            <span class="px-1.5 py-0.5 rounded-md bg-[#B6F500] text-[#141513] text-[10px] font-bold tracking-wider">GH</span>
-                        </div>
-                        <div class="text-[11px] text-[#7A7D78] font-medium">Ghana Admin Console</div>
+                        <div class="font-display font-extrabold text-base leading-tight text-[#141513]">UCO Trace</div>
+                        <div class="text-[11px] text-[#7A7D78] font-medium">Admin Panel</div>
                     </div>
                 </a>
 
@@ -102,9 +99,9 @@
                                 <path d="m9 12 2 2 4-4"/>
                             </svg>
                         </span>
-                        <span>ISCC EU Pilot Ready</span>
+                        <span>ISCC Compliance</span>
                     </div>
-                    <div class="text-[11px] text-[#5D5F5B] mt-1">Append-only custody &amp; audit active</div>
+                    <div class="text-[11px] text-[#5D5F5B] mt-1">Traceability &amp; audit active</div>
                 </div>
 
                 <div class="pt-3 border-t border-[#E6E7E3]">
@@ -133,21 +130,8 @@
         <!-- Main Area -->
         <div class="flex-1 flex flex-col min-w-0">
             <header class="px-8 py-5 flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E7E3] bg-white/80 backdrop-blur-sm">
-                <div>
-                    <div class="flex items-center gap-2 text-xs font-semibold text-[#5D5F5B]">
-                        <span class="w-2 h-2 rounded-full bg-[#B6F500]"></span>
-                        <span>Phase 1 &bull; Field Data Capture (Ghana Pilot)</span>
-                    </div>
-                    <h1 class="font-display font-extrabold text-xl text-[#141513] mt-0.5">@yield('heading', 'Overview')</h1>
-                </div>
+                <h1 class="font-display font-extrabold text-xl text-[#141513]">@yield('heading', 'Overview')</h1>
                 <div class="flex flex-wrap items-center gap-3">
-                    <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#B6F500]/20 border border-[#B6F500]/60 text-xs font-bold text-[#141513]">
-                        <span class="w-2 h-2 rounded-full bg-[#1A1C19]"></span>
-                        <svg class="w-3.5 h-3.5 text-[#141513]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
-                        </svg>
-                        <span>Append-Only Custody Ledger</span>
-                    </span>
                     @yield('header_actions')
                 </div>
             </header>

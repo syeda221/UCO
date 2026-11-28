@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('title', 'Vendors Management')
-@section('heading', 'Pilot Vendors')
+@section('heading', 'Vendors')
 
 @section('header_actions')
     <a href="{{ route('admin.vendors.create') }}"
@@ -132,7 +132,7 @@
     <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
         @if($vendors->isEmpty())
             <div class="py-12 text-center text-sm text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">
-                No vendors match the current filter. Click "+ Add Vendor" to onboard pilot vendors.
+                No vendors found. Click "+ Add Vendor" to register a vendor.
             </div>
         @else
             <div class="overflow-x-auto">

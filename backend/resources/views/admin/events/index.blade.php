@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
-@section('title', 'Collection Events Ledger')
-@section('heading', 'Append-Only Collection Events')
+@section('title', 'Collection Events')
+@section('heading', 'Collection Events')
 
 @section('content')
     <form method="GET" action="{{ route('admin.events.index') }}" class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 grid grid-cols-1 md:grid-cols-6 gap-3">

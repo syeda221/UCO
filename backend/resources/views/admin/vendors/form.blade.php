@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('title', $isEdit ? 'Edit Vendor' : 'Register Vendor')
-@section('heading', $isEdit ? 'Edit Vendor: ' . $vendor->vendor_code : 'Register New Pilot Vendor')
+@section('heading', $isEdit ? 'Edit Vendor: ' . $vendor->vendor_code : 'Register New Vendor')
 
 @section('header_actions')
     @if($isEdit)
@@ -109,10 +109,7 @@
                         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
                     </svg>
                 </span>
-                <div>
-                    <h2 class="font-display font-bold text-base">1. Vendor Identity, Volume Profile &amp; GPS Location</h2>
-                    <div class="text-xs text-[#7A7D78]">Official registry details, collector zone, monthly capacity, and geofence pin</div>
-                </div>
+                <h2 class="font-display font-bold text-base">1. Vendor Identity, Volume Profile &amp; GPS Location</h2>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -146,15 +143,15 @@
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="md:col-span-2">
-                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Street Address / Landmark (Ghana)</label>
+                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Street Address / Landmark</label>
                     <input type="text" name="address" id="vendor_address" value="{{ old('address', $vendor->address) }}"
-                           placeholder="e.g. Oxford Street, Plot 14"
+                           placeholder="Street address or landmark"
                            class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Area / Zone (for Collector Scoping)</label>
+                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Area / Zone</label>
                     <input type="text" name="area_zone" value="{{ old('area_zone', $vendor->area_zone) }}"
-                           placeholder="e.g. Osu, Airport Residential, Tema"
+                           placeholder="e.g. North Zone, Central District"
                            class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                 </div>
             </div>
@@ -210,7 +207,7 @@
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="flex gap-2">
-                        <input type="text" id="place_search_input" placeholder="Search place (e.g. Kempinski Accra, Osu)..."
+                        <input type="text" id="place_search_input" placeholder="Search address or place..."
                                onkeydown="if(event.key==='Enter'){event.preventDefault(); searchPlace();}"
                                class="flex-1 px-3.5 py-2 rounded-full bg-white text-xs focus:outline-none">
                         <button type="button" onclick="searchPlace()"
@@ -254,10 +251,7 @@
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
                     </svg>
                 </span>
-                <div>
-                    <h2 class="font-display font-bold text-base">2. MOU / LOI, ISCC Self-Declaration &amp; Onboarding Documents</h2>
-                    <div class="text-xs text-[#7A7D78]">Commercial agreements, ISCC Point-of-Origin certification, and permits</div>
-                </div>
+                <h2 class="font-display font-bold text-base">2. MOU / LOI, ISCC Self-Declaration &amp; Onboarding Documents</h2>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -358,7 +352,7 @@
                     <div>
                         <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Reference No.</label>
                         <input type="text" name="doc_reference_number" value="{{ old('doc_reference_number') }}"
-                               placeholder="e.g. EPA-GH-2026-01"
+                               placeholder="e.g. DOC-2026-001"
                                class="w-full px-3 py-2 rounded-2xl bg-white text-xs">
                     </div>
                     <div>
@@ -410,10 +404,7 @@
                             <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
                         </svg>
                     </span>
-                    <div>
-                        <h2 class="font-display font-bold text-base">3. Contact Chain</h2>
-                        <p class="text-xs text-[#7A7D78]">Authorized facility contacts (name, role, phone, and optional email).</p>
-                    </div>
+                    <h2 class="font-display font-bold text-base">3. Contact Chain</h2>
                 </div>
                 <button type="button" onclick="addContactRow()" class="px-4 py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold hover:opacity-90">+ Add Contact</button>
             </div>
@@ -437,7 +428,7 @@
                                class="px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
                         <input type="text" name="contact_roles[]" value="{{ $contact['role'] ?? '' }}" placeholder="Role (e.g. Chef / Owner)"
                                class="px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
-                        <input type="text" name="contact_phones[]" value="{{ $contact['phone'] ?? '' }}" placeholder="Phone (+233...)"
+                        <input type="text" name="contact_phones[]" value="{{ $contact['phone'] ?? '' }}" placeholder="Phone number"
                                class="px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
                         <div class="flex gap-2 items-center">
                             <input type="email" name="contact_emails[]" value="{{ $contact['email'] ?? '' }}" placeholder="Email (optional)"
@@ -472,10 +463,7 @@
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
                     </svg>
                 </span>
-                <div>
-                    <h2 class="font-display font-bold text-base">4. Vendor Documents &amp; Permits History</h2>
-                    <p class="text-xs text-[#7A7D78]">Track MOU, LOI, ISCC declarations, environmental permits, renewals, and expiry reminders.</p>
-                </div>
+                <h2 class="font-display font-bold text-base">4. Vendor Documents &amp; Permits History</h2>
             </div>
 
             <form method="POST" action="{{ route('admin.vendors.documents.store', $vendor) }}" enctype="multipart/form-data"
@@ -743,7 +731,7 @@
                 const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`);
                 const items = await res.json();
                 if (!items.length) {
-                    statusBox.textContent = 'No match found. Try adding city name (e.g. Accra) or click on the map.';
+                    statusBox.textContent = 'No match found. Try adding city name or click on the map.';
                     return;
                 }
                 const first = items[0];
@@ -798,7 +786,7 @@
             const phoneInput = document.createElement('input');
             phoneInput.type = 'text';
             phoneInput.name = 'contact_phones[]';
-            phoneInput.placeholder = 'Phone (+233...)';
+            phoneInput.placeholder = 'Phone number';
             phoneInput.className = 'px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
 
             const emailWrap = document.createElement('div');

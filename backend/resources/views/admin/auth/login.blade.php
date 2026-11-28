@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Sign In — UCO Trace Ghana</title>
+    <title>Admin Sign In — UCO Trace</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
@@ -19,7 +19,7 @@
                 </div>
                 <h1 class="font-display font-bold text-2xl tracking-tight">UCO Traceability Platform</h1>
                 <p class="text-sm text-[#A3A6A0] mt-2 leading-relaxed">
-                    Ghana Used Cooking Oil Field-to-Export Chain of Custody Console.
+                    Used Cooking Oil Field-to-Export Chain of Custody Console.
                 </p>
             </div>
             <div class="mt-10 pt-6 border-t border-white/10 text-xs text-[#A3A6A0] space-y-2">
@@ -50,7 +50,7 @@
                 <div>
                     <label for="email" class="block text-xs font-semibold text-[#5D5F5B] mb-1.5">Email Address</label>
                     <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus
-                           placeholder="admin@ucotrace.gh"
+                           placeholder="Enter admin email"
                            class="w-full px-4 py-3 rounded-2xl bg-[#F5F5F3] border border-transparent focus:border-[#1A1C19] focus:bg-white focus:outline-none text-sm">
                 </div>
 

@@ -23,7 +23,7 @@
     </style>
 </head>
 <body>
-    <h1>UCO Trace Ghana — Qualiplast Container QR Stickers</h1>
+    <h1>UCO Trace — Container QR Stickers</h1>
     @if($items->isEmpty())
         <p style="font-size: 12px;">No active containers selected.</p>
     @else
@@ -32,7 +32,7 @@
                 <tr>
                     @foreach($row as $item)
                         <td class="sticker">
-                            <div class="brand">UCO TRACE GHANA</div>
+                            <div class="brand">UCO TRACE</div>
                             <div class="qr"><img src="{{ $item['qr_data_uri'] }}" alt="QR"></div>
                             <div class="code">{{ $item['container']->qr_code }}</div>
                             <div class="meta">

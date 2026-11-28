@@ -41,7 +41,7 @@ class AdminConsoleTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.dashboard'))
             ->assertStatus(200)
-            ->assertSee('Field Capture Overview')
+            ->assertSee('Overview')
             ->assertSee('No collectors created yet.');
     }
 

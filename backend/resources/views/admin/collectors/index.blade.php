@@ -13,17 +13,17 @@
 
             <div>
                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Full Name *</label>
-                <input type="text" name="name" required placeholder="e.g. Kwame Mensah"
+                <input type="text" name="name" required placeholder="Collector name"
                        class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Phone (for Login) *</label>
-                <input type="text" name="phone" required placeholder="+233240000001"
+                <input type="text" name="phone" required placeholder="Phone number"
                        class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
             </div>
             <div>
                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Email *</label>
-                <input type="email" name="email" required placeholder="kwame@ucotrace.gh"
+                <input type="email" name="email" required placeholder="collector@example.com"
                        class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
             </div>
             <div>
