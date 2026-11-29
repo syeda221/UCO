@@ -11,10 +11,14 @@ class _FakeApiClient extends ApiClient {
   int photoCalls = 0;
   bool failNextPhoto = false;
   bool throwUnauthorizedOnSync = false;
+  bool returnVolumeAboveExpected = false;
+  OfflineCollection? lastSyncedCollection;
+  final List<String> uploadedPhotoTypes = [];
 
   @override
   Future<Map<String, dynamic>> syncCollection(OfflineCollection collection) async {
     syncCalls++;
+    lastSyncedCollection = collection;
     if (throwUnauthorizedOnSync) {
       throw ApiUnauthorizedException('Collector deactivated');
     }
@@ -26,6 +30,7 @@ class _FakeApiClient extends ApiClient {
         'synced_at': '2026-11-26T18:00:00Z',
         'gps_mismatch_flag': false,
         'container_mismatch_flag': false,
+        'volume_above_expected_flag': returnVolumeAboveExpected,
       },
     };
   }
@@ -33,6 +38,7 @@ class _FakeApiClient extends ApiClient {
   @override
   Future<void> uploadPhoto(String clientEventUuid, OfflinePhoto photo) async {
     photoCalls++;
+    uploadedPhotoTypes.add(photo.photoType);
     if (failNextPhoto) {
       failNextPhoto = false;
       throw Exception('Simulated 3G drop during photo upload');
@@ -187,5 +193,72 @@ void main() {
     final preserved = await db.getCollection(uuid);
     expect(preserved, isNotNull);
     expect(preserved?.syncStatus, 'pending_event');
+  });
+
+  test('SQLite v3 persists Phase 1 route cost fields, weighbridge ticket, and volume above expected flag', () async {
+    final pickupFile = File('${tempDir.path}/pickup3.jpg')..writeAsBytesSync([1, 2, 3]);
+    final ticketFile = File('${tempDir.path}/weighbridge3.jpg')..writeAsBytesSync([4, 5, 6]);
+    const uuid = '33333333-3333-4333-8333-333333333333';
+
+    await db.insertCollectionWithPhotos(
+      const OfflineCollection(
+        clientEventUuid: uuid,
+        vendorId: 1,
+        vendorName: 'Cantonments Bistro',
+        vendorTier: 'restaurant',
+        containerId: 10,
+        containerQrCode: 'QP-20L-003',
+        containerTier: '20L Jerrycan',
+        scanMethod: 'qr_scan',
+        collectedAt: '2026-11-29T05:30:00Z',
+        gpsLat: 5.565,
+        gpsLng: -0.175,
+        volumeLiters: 42.5,
+        fieldDeviceType: 'digital_probe',
+        paymentAmount: 210.0,
+        paymentMethod: 'momo',
+        collectorPay: 25.0,
+        fuelTripCost: 14.5,
+        tripDistanceKm: 11.2,
+        receiptChannel: 'whatsapp',
+      ),
+      [
+        OfflinePhoto(
+          clientEventUuid: uuid,
+          photoType: 'pickup_evidence',
+          localFilePath: pickupFile.path,
+          sha256Hash: 'c' * 64,
+          capturedAt: '2026-11-29T05:30:00Z',
+        ),
+        OfflinePhoto(
+          clientEventUuid: uuid,
+          photoType: 'weighbridge_ticket',
+          localFilePath: ticketFile.path,
+          sha256Hash: 'd' * 64,
+          capturedAt: '2026-11-29T05:31:00Z',
+        ),
+      ],
+    );
+
+    final fakeApi = _FakeApiClient()..returnVolumeAboveExpected = true;
+    final engine = SyncEngine(db: db, api: fakeApi);
+
+    final res = await engine.syncAllPending();
+    expect(res.syncedEvents, 1);
+    expect(res.failedEvents, 0);
+    expect(fakeApi.uploadedPhotoTypes, containsAll(['pickup_evidence', 'weighbridge_ticket']));
+    expect(fakeApi.lastSyncedCollection?.collectorPay, 25.0);
+    expect(fakeApi.lastSyncedCollection?.fuelTripCost, 14.5);
+    expect(fakeApi.lastSyncedCollection?.tripDistanceKm, 11.2);
+    expect(fakeApi.lastSyncedCollection?.receiptChannel, 'whatsapp');
+
+    final synced = await db.getCollection(uuid);
+    expect(synced?.syncStatus, 'completed');
+    expect(synced?.volumeAboveExpectedFlag, isTrue);
+    expect(synced?.collectorPay, 25.0);
+    expect(synced?.fuelTripCost, 14.5);
+    expect(synced?.tripDistanceKm, 11.2);
+    expect(synced?.receiptChannel, 'whatsapp');
+    expect(synced?.photos.length, 2);
   });
 }

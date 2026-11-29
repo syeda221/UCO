@@ -51,7 +51,7 @@ class ApiClient {
     }
   }
 
-  Future<({String serverTime, List<LocalVendor> vendors, List<LocalContainer> containers})> fetchMasterData() async {
+  Future<({String serverTime, Map<String, dynamic>? collectorProfile, List<LocalVendor> vendors, List<LocalContainer> containers})> fetchMasterData() async {
     final token = await AppConfig.getToken();
     if (token == null) throw ApiUnauthorizedException('Missing auth token.');
     final baseUrl = await AppConfig.getBaseUrl();
@@ -59,6 +59,9 @@ class ApiClient {
     try {
       final res = await _buildDio(baseUrl, token: token).get('/master-data');
       final data = Map<String, dynamic>.from(res.data as Map);
+      final collectorProfile = data['collector_profile'] is Map
+          ? Map<String, dynamic>.from(data['collector_profile'] as Map)
+          : null;
       final vendors = (data['vendors'] as List)
           .map((e) => LocalVendor.fromApi(Map<String, dynamic>.from(e as Map)))
           .toList();
@@ -67,6 +70,7 @@ class ApiClient {
           .toList();
       return (
         serverTime: data['server_time'] as String,
+        collectorProfile: collectorProfile,
         vendors: vendors,
         containers: containers,
       );
@@ -117,6 +121,25 @@ class ApiClient {
     } on DioException catch (e) {
       if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
         throw ApiUnauthorizedException('Collector access revoked or expired.');
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<ServerCollectionSummary>> fetchMyHistory() async {
+    final token = await AppConfig.getToken();
+    if (token == null) throw ApiUnauthorizedException('Missing auth token.');
+    final baseUrl = await AppConfig.getBaseUrl();
+
+    try {
+      final res = await _buildDio(baseUrl, token: token).get('/collections/my-history');
+      final data = Map<String, dynamic>.from(res.data as Map);
+      return (data['events'] as List? ?? [])
+          .map((e) => ServerCollectionSummary.fromApi(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
+        throw ApiUnauthorizedException('Account inactive or session expired.');
       }
       rethrow;
     }

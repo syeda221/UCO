@@ -26,7 +26,7 @@ class LocalDatabase {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 3,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE local_vendors (
@@ -35,10 +35,17 @@ class LocalDatabase {
               name TEXT NOT NULL,
               tier TEXT NOT NULL,
               address TEXT,
+              area_zone TEXT,
               gps_lat REAL NOT NULL,
               gps_lng REAL NOT NULL,
               mou_status TEXT NOT NULL,
-              qualiplast_tier TEXT
+              mou_expiry_date TEXT,
+              qualiplast_tier TEXT,
+              expected_monthly_volume REAL,
+              expected_volume_unit TEXT NOT NULL DEFAULT 'liters',
+              produces_10_plus_tonnes_monthly INTEGER NOT NULL DEFAULT 0,
+              has_animal_origin INTEGER NOT NULL DEFAULT 0,
+              iscc_declaration_status TEXT NOT NULL DEFAULT 'none'
             )
           ''');
 
@@ -76,12 +83,17 @@ class LocalDatabase {
               payment_amount REAL NOT NULL,
               payment_method TEXT NOT NULL,
               payment_reference TEXT,
+              collector_pay REAL,
+              fuel_trip_cost REAL,
+              trip_distance_km REAL,
+              receipt_channel TEXT,
               sync_status TEXT NOT NULL DEFAULT 'pending_event',
               sync_error TEXT,
               synced_at TEXT,
               server_event_id INTEGER,
               gps_mismatch_flag INTEGER NOT NULL DEFAULT 0,
-              container_mismatch_flag INTEGER NOT NULL DEFAULT 0
+              container_mismatch_flag INTEGER NOT NULL DEFAULT 0,
+              volume_above_expected_flag INTEGER NOT NULL DEFAULT 0
             )
           ''');
 
@@ -104,6 +116,38 @@ class LocalDatabase {
               value TEXT
             )
           ''');
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            const alters = [
+              'ALTER TABLE local_vendors ADD COLUMN area_zone TEXT',
+              'ALTER TABLE local_vendors ADD COLUMN mou_expiry_date TEXT',
+              'ALTER TABLE local_vendors ADD COLUMN expected_monthly_volume REAL',
+              "ALTER TABLE local_vendors ADD COLUMN expected_volume_unit TEXT NOT NULL DEFAULT 'liters'",
+              'ALTER TABLE local_vendors ADD COLUMN produces_10_plus_tonnes_monthly INTEGER NOT NULL DEFAULT 0',
+              'ALTER TABLE local_vendors ADD COLUMN has_animal_origin INTEGER NOT NULL DEFAULT 0',
+              "ALTER TABLE local_vendors ADD COLUMN iscc_declaration_status TEXT NOT NULL DEFAULT 'none'",
+            ];
+            for (final sql in alters) {
+              try {
+                await db.execute(sql);
+              } catch (_) {}
+            }
+          }
+          if (oldVersion < 3) {
+            const altersV3 = [
+              'ALTER TABLE offline_collections ADD COLUMN collector_pay REAL',
+              'ALTER TABLE offline_collections ADD COLUMN fuel_trip_cost REAL',
+              'ALTER TABLE offline_collections ADD COLUMN trip_distance_km REAL',
+              'ALTER TABLE offline_collections ADD COLUMN receipt_channel TEXT',
+              'ALTER TABLE offline_collections ADD COLUMN volume_above_expected_flag INTEGER NOT NULL DEFAULT 0',
+            ];
+            for (final sql in altersV3) {
+              try {
+                await db.execute(sql);
+              } catch (_) {}
+            }
+          }
         },
       ),
     );
@@ -146,17 +190,36 @@ class LocalDatabase {
     return rows.first['value'] as String?;
   }
 
-  Future<List<LocalVendor>> getVendors({String search = ''}) async {
+  Future<List<LocalVendor>> getVendors({String search = '', String? areaZone}) async {
     final db = await database;
-    final rows = search.trim().isEmpty
-        ? await db.query('local_vendors', orderBy: 'name ASC')
-        : await db.query(
-            'local_vendors',
-            where: 'name LIKE ? OR vendor_code LIKE ?',
-            whereArgs: ['%${search.trim()}%', '%${search.trim()}%'],
-            orderBy: 'name ASC',
-          );
+    final whereParts = <String>[];
+    final args = <Object?>[];
+
+    if (search.trim().isNotEmpty) {
+      whereParts.add('(name LIKE ? OR vendor_code LIKE ? OR COALESCE(area_zone, \'\') LIKE ?)');
+      final q = '%${search.trim()}%';
+      args.addAll([q, q, q]);
+    }
+    if (areaZone != null && areaZone.trim().isNotEmpty) {
+      whereParts.add('area_zone = ?');
+      args.add(areaZone.trim());
+    }
+
+    final rows = await db.query(
+      'local_vendors',
+      where: whereParts.isEmpty ? null : whereParts.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'name ASC',
+    );
     return rows.map(LocalVendor.fromDb).toList();
+  }
+
+  Future<List<String>> getVendorAreas() async {
+    final db = await database;
+    final rows = await db.rawQuery(
+      "SELECT DISTINCT area_zone FROM local_vendors WHERE area_zone IS NOT NULL AND TRIM(area_zone) != '' ORDER BY area_zone ASC",
+    );
+    return rows.map((r) => r['area_zone'] as String).toList();
   }
 
   Future<List<LocalContainer>> getContainers({int? vendorId}) async {
@@ -264,6 +327,7 @@ class LocalDatabase {
     required String syncedAt,
     required bool gpsMismatchFlag,
     required bool containerMismatchFlag,
+    bool volumeAboveExpectedFlag = false,
   }) async {
     final db = await database;
     await db.update(
@@ -275,6 +339,7 @@ class LocalDatabase {
         'synced_at': syncedAt,
         'gps_mismatch_flag': gpsMismatchFlag ? 1 : 0,
         'container_mismatch_flag': containerMismatchFlag ? 1 : 0,
+        'volume_above_expected_flag': volumeAboveExpectedFlag ? 1 : 0,
       },
       where: 'client_event_uuid = ?',
       whereArgs: [clientEventUuid],

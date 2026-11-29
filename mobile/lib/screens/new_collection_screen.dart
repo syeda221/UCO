@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:uuid/uuid.dart';
+import '../core/config.dart';
 import '../core/theme.dart';
 import '../models/local_models.dart';
 import '../services/local_database.dart';
@@ -11,8 +12,13 @@ import 'qr_scanner_screen.dart';
 
 class NewCollectionScreen extends StatefulWidget {
   final LocalContainer? preScannedContainer;
+  final LocalVendor? preSelectedVendor;
 
-  const NewCollectionScreen({super.key, this.preScannedContainer});
+  const NewCollectionScreen({
+    super.key,
+    this.preScannedContainer,
+    this.preSelectedVendor,
+  });
 
   @override
   State<NewCollectionScreen> createState() => _NewCollectionScreenState();
@@ -25,17 +31,23 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   final _miuCtrl = TextEditingController();
   final _paymentAmountCtrl = TextEditingController(text: '0');
   final _paymentRefCtrl = TextEditingController();
+  final _distanceCtrl = TextEditingController();
+  final _fuelCostCtrl = TextEditingController();
+  final _collectorPayCtrl = TextEditingController();
 
   final _photoService = PhotoService();
   final String _clientEventUuid = const Uuid().v4();
 
   LocalVendor? _selectedVendor;
   LocalContainer? _selectedContainer;
+  String? _collectorArea;
   String _scanMethod = 'qr_scan';
   String? _fallbackReason;
 
+  bool _volumeInKg = false;
   String _deviceType = 'colorimetric_kit';
   String _paymentMethod = 'cash';
+  String _receiptChannel = 'whatsapp';
 
   Position? _gpsPosition;
   String? _gpsError;
@@ -43,16 +55,36 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 
   CapturedPhoto? _pickupPhoto;
   CapturedPhoto? _ffaPhoto;
+  CapturedPhoto? _weighbridgePhoto;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
+    _selectedVendor = widget.preSelectedVendor;
     if (widget.preScannedContainer != null) {
       _selectedContainer = widget.preScannedContainer;
       _scanMethod = 'qr_scan';
+      _autoMatchAssignedVendor(widget.preScannedContainer!.assignedVendorId);
     }
+    _loadCollectorArea();
     _captureGps();
+  }
+
+  Future<void> _loadCollectorArea() async {
+    final area = await AppConfig.getCollectorArea();
+    if (mounted) setState(() => _collectorArea = area);
+  }
+
+  Future<void> _autoMatchAssignedVendor(int? assignedVendorId) async {
+    if (assignedVendorId == null || _selectedVendor != null) return;
+    final vendors = await LocalDatabase.instance.getVendors();
+    for (final v in vendors) {
+      if (v.id == assignedVendorId && mounted) {
+        setState(() => _selectedVendor = v);
+        break;
+      }
+    }
   }
 
   @override
@@ -62,7 +94,28 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     _miuCtrl.dispose();
     _paymentAmountCtrl.dispose();
     _paymentRefCtrl.dispose();
+    _distanceCtrl.dispose();
+    _fuelCostCtrl.dispose();
+    _collectorPayCtrl.dispose();
     super.dispose();
+  }
+
+  double? _parsedLiters() {
+    final raw = double.tryParse(_volumeCtrl.text.trim());
+    if (raw == null || raw <= 0) return null;
+    return _volumeInKg ? ucoLitersFromKg(raw) : raw;
+  }
+
+  String _conversionPreview() {
+    final raw = double.tryParse(_volumeCtrl.text.trim());
+    if (raw == null || raw <= 0) {
+      return _volumeInKg
+          ? 'Density factor 0.92 kg/L (auto-converts to Liters)'
+          : 'Density factor 0.92 kg/L (auto-converts to kg)';
+    }
+    return _volumeInKg
+        ? '≈ ${ucoLitersFromKg(raw).toStringAsFixed(1)} Liters (stored & synced at 0.92 kg/L)'
+        : '≈ ${ucoKgFromLiters(raw).toStringAsFixed(1)} kg net weight (at 0.92 kg/L)';
   }
 
   Future<void> _captureGps() async {
@@ -124,6 +177,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   /// Strict vendor picker from synced local SQLite list (no free text allowed).
   Future<void> _pickVendor() async {
     final allVendors = await LocalDatabase.instance.getVendors();
+    final areas = await LocalDatabase.instance.getVendorAreas();
     if (!mounted) return;
 
     if (allVendors.isEmpty) {
@@ -134,6 +188,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     }
 
     String search = '';
+    String? selectedArea = (_collectorArea != null && areas.contains(_collectorArea)) ? _collectorArea : null;
     final chosen = await showModalBottomSheet<LocalVendor>(
       context: context,
       isScrollControlled: true,
@@ -144,17 +199,20 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final filtered = allVendors.where((v) {
+            if (selectedArea != null && v.areaZone != selectedArea) return false;
             final q = search.trim().toLowerCase();
             if (q.isEmpty) return true;
-            return v.name.toLowerCase().contains(q) || v.vendorCode.toLowerCase().contains(q);
+            return v.name.toLowerCase().contains(q) ||
+                v.vendorCode.toLowerCase().contains(q) ||
+                (v.areaZone ?? '').toLowerCase().contains(q);
           }).toList();
 
           return SizedBox(
-            height: MediaQuery.of(ctx).size.height * 0.72,
+            height: MediaQuery.of(ctx).size.height * 0.78,
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -166,25 +224,75 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                       TextField(
                         onChanged: (v) => setModalState(() => search = v),
                         decoration: const InputDecoration(
-                          hintText: 'Search vendor name or code...',
+                          hintText: 'Search vendor name, code, or area...',
                           prefixIcon: Icon(Icons.search),
                         ),
                       ),
+                      if (areas.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 36,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: const Text('All Areas'),
+                                  selected: selectedArea == null,
+                                  selectedColor: UcoColors.charcoal,
+                                  labelStyle: TextStyle(
+                                    color: selectedArea == null ? UcoColors.lime : UcoColors.ink,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  onSelected: (_) => setModalState(() => selectedArea = null),
+                                ),
+                              ),
+                              ...areas.map((a) {
+                                final active = selectedArea == a;
+                                final isMine = _collectorArea != null && a == _collectorArea;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    label: Text(isMine ? 'My Route: $a' : a),
+                                    selected: active,
+                                    selectedColor: UcoColors.charcoal,
+                                    labelStyle: TextStyle(
+                                      color: active ? UcoColors.lime : UcoColors.ink,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    onSelected: (_) => setModalState(() => selectedArea = active ? null : a),
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 Expanded(
                   child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     itemCount: filtered.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
                     itemBuilder: (_, i) {
                       final v = filtered[i];
                       return ListTile(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        tileColor: UcoColors.canvas,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        tileColor: UcoColors.surfaceLow,
+                        leading: CircleAvatar(
+                          backgroundColor: UcoColors.lime,
+                          child: Icon(_tierIcon(v.tier), color: UcoColors.ink, size: 20),
+                        ),
                         title: Text(v.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                        subtitle: Text('${v.vendorCode} • ${v.address ?? 'Ghana'}', style: const TextStyle(fontSize: 12)),
+                        subtitle: Text(
+                          '${v.vendorCode} • ${v.areaZone ?? v.address ?? 'Assigned Route'}',
+                          style: const TextStyle(fontSize: 12, color: UcoColors.mutedInk),
+                        ),
                         trailing: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
@@ -213,6 +321,17 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     }
   }
 
+  IconData _tierIcon(String tier) {
+    switch (tier.toLowerCase()) {
+      case 'hotel':
+        return Icons.hotel_outlined;
+      case 'restaurant':
+        return Icons.restaurant_outlined;
+      default:
+        return Icons.storefront_outlined;
+    }
+  }
+
   Future<void> _scanContainer() async {
     final result = await Navigator.of(context).push<QrScanResult>(
       MaterialPageRoute(
@@ -228,17 +347,19 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     }
   }
 
-  Future<void> _capturePhoto(bool isPickup) async {
+  Future<void> _capturePhoto(String photoType) async {
     final photo = await _photoService.captureLivePhoto(
       clientEventUuid: _clientEventUuid,
-      photoType: isPickup ? 'pickup_evidence' : 'ffa_reading',
+      photoType: photoType,
     );
     if (photo == null) return;
     setState(() {
-      if (isPickup) {
+      if (photoType == 'pickup_evidence') {
         _pickupPhoto = photo;
-      } else {
+      } else if (photoType == 'ffa_reading') {
         _ffaPhoto = photo;
+      } else {
+        _weighbridgePhoto = photo;
       }
     });
   }
@@ -256,11 +377,17 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
       _showMsg(_gpsError ?? 'Waiting for valid GPS lock.');
       return;
     }
-    if (_pickupPhoto == null && _ffaPhoto == null) {
+    if (_pickupPhoto == null && _ffaPhoto == null && _weighbridgePhoto == null) {
       _showMsg('At least 1 live camera photo is required.');
       return;
     }
     if (!_formKey.currentState!.validate()) return;
+
+    final liters = _parsedLiters();
+    if (liters == null || liters <= 0) {
+      _showMsg('Enter a valid volume greater than 0.');
+      return;
+    }
 
     setState(() => _saving = true);
 
@@ -283,6 +410,14 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
             sha256Hash: _ffaPhoto!.sha256Hash,
             capturedAt: _ffaPhoto!.capturedAtIso,
           ),
+        if (_weighbridgePhoto != null)
+          OfflinePhoto(
+            clientEventUuid: _clientEventUuid,
+            photoType: 'weighbridge_ticket',
+            localFilePath: _weighbridgePhoto!.localPath,
+            sha256Hash: _weighbridgePhoto!.sha256Hash,
+            capturedAt: _weighbridgePhoto!.capturedAtIso,
+          ),
       ];
 
       final collection = OfflineCollection(
@@ -300,19 +435,22 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
         gpsLng: _gpsPosition!.longitude,
         gpsAccuracyMeters: _gpsPosition!.accuracy,
         gpsIsMocked: _gpsPosition!.isMocked,
-        volumeLiters: double.parse(_volumeCtrl.text.trim()),
+        volumeLiters: double.parse(liters.toStringAsFixed(2)),
         fieldFfaPercent: _ffaCtrl.text.trim().isEmpty ? null : double.parse(_ffaCtrl.text.trim()),
         fieldMiuPercent: _miuCtrl.text.trim().isEmpty ? null : double.parse(_miuCtrl.text.trim()),
         fieldDeviceType: _deviceType,
         paymentAmount: double.tryParse(_paymentAmountCtrl.text.trim()) ?? 0.0,
         paymentMethod: _paymentMethod,
         paymentReference: _paymentRefCtrl.text.trim().isEmpty ? null : _paymentRefCtrl.text.trim(),
+        tripDistanceKm: _distanceCtrl.text.trim().isEmpty ? null : double.tryParse(_distanceCtrl.text.trim()),
+        fuelTripCost: _fuelCostCtrl.text.trim().isEmpty ? null : double.tryParse(_fuelCostCtrl.text.trim()),
+        collectorPay: _collectorPayCtrl.text.trim().isEmpty ? null : double.tryParse(_collectorPayCtrl.text.trim()),
+        receiptChannel: _receiptChannel,
         photos: photos,
       );
 
       await LocalDatabase.instance.insertCollectionWithPhotos(collection, photos);
 
-      // Fire-and-forget background sync if online.
       if (SyncEngine.instance.isOnline) {
         SyncEngine.instance.syncAllPending();
       }
@@ -341,15 +479,15 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     return Scaffold(
       backgroundColor: UcoColors.canvas,
       appBar: AppBar(
-        title: const Text('Log Collection', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        title: const Text('New Collection Form', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
         actions: [
           GestureDetector(
             onTap: _captureGps,
             child: Container(
               margin: const EdgeInsets.only(right: 14),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
-                color: UcoColors.charcoal,
+                gradient: UcoColors.heroGradient,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Row(
@@ -400,29 +538,50 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 
             // Section 1: Vendor & Container
             _SectionCard(
-              title: '1. Vendor & Container QR',
+              title: 'Vendor & Container',
+              trailing: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: UcoColors.surfaceLow,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text('Synced', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: UcoColors.mutedInk)),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  const Text('Select Vendor', style: TextStyle(fontSize: 12, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
                   InkWell(
                     onTap: _pickVendor,
                     borderRadius: BorderRadius.circular(18),
                     child: Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: UcoColors.canvas,
+                        color: UcoColors.surfaceLow,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.storefront_outlined, color: UcoColors.ink),
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(color: UcoColors.lime, shape: BoxShape.circle),
+                            child: Icon(
+                              _selectedVendor != null ? _tierIcon(_selectedVendor!.tier) : Icons.storefront_outlined,
+                              color: UcoColors.ink,
+                              size: 20,
+                            ),
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  _selectedVendor?.name ?? 'Select Vendor (Synced List Only)',
+                                  _selectedVendor?.name ?? 'Select Vendor (Synced List)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 14,
@@ -431,32 +590,73 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                                 ),
                                 if (_selectedVendor != null)
                                   Text(
-                                    '${_selectedVendor!.vendorCode} • ${_selectedVendor!.tier.toUpperCase()}',
+                                    '${_selectedVendor!.vendorCode} • ${_selectedVendor!.areaZone ?? _selectedVendor!.address ?? 'Assigned Route'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 11, color: UcoColors.mutedInk),
                                   ),
                               ],
                             ),
                           ),
-                          const Icon(Icons.expand_more),
+                          if (_selectedVendor != null) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: UcoColors.charcoal,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                _selectedVendor!.tier.toUpperCase(),
+                                style: const TextStyle(color: UcoColors.lime, fontSize: 10, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          const Icon(Icons.expand_more, color: UcoColors.mutedInk),
                         ],
                       ),
                     ),
                   ),
+                  if (_selectedVendor != null) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        _complianceChip(
+                          'MOU: ${_selectedVendor!.mouStatus.replaceAll('_', ' ').toUpperCase()}',
+                          _selectedVendor!.mouStatus == 'mou_active' ? UcoColors.softLimeBg : const Color(0xFFFEF3C7),
+                        ),
+                        _complianceChip(
+                          'ISCC: ${_selectedVendor!.isccDeclarationStatus.toUpperCase()}',
+                          _selectedVendor!.isccDeclarationStatus == 'active' ? UcoColors.softLimeBg : UcoColors.surfaceLow,
+                        ),
+                        if (_selectedVendor!.produces10PlusTonnesMonthly)
+                          _complianceChip('10+ t/mo', UcoColors.softLimeBg),
+                        if (_selectedVendor!.hasAnimalOrigin)
+                          _complianceChip('Animal Origin Flag', const Color(0xFFFFDAD6)),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 12),
+                  const Text('Container Tag', style: TextStyle(fontSize: 12, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
                   InkWell(
                     onTap: _scanContainer,
                     borderRadius: BorderRadius.circular(18),
                     child: Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: _selectedContainer != null ? UcoColors.charcoal : UcoColors.canvas,
+                        color: _selectedContainer != null ? UcoColors.charcoal : UcoColors.surfaceLow,
                         borderRadius: BorderRadius.circular(18),
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            Icons.qr_code_scanner,
-                            color: _selectedContainer != null ? UcoColors.lime : UcoColors.ink,
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: const BoxDecoration(color: UcoColors.lime, shape: BoxShape.circle),
+                            child: const Icon(Icons.qr_code_scanner, color: UcoColors.ink, size: 20),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -467,6 +667,8 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                                   _selectedContainer != null
                                       ? '${_selectedContainer!.qrCode} • ${_selectedContainer!.qualiplastTier}'
                                       : 'Scan Container QR (or Fallback)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 14,
@@ -481,12 +683,19 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                               ],
                             ),
                           ),
-                          Text(
-                            _selectedContainer != null ? 'Change' : 'Scan',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: _selectedContainer != null ? UcoColors.lime : UcoColors.ink,
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: _selectedContainer != null ? UcoColors.charcoalSurface : UcoColors.card,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              _selectedContainer != null ? 'Rescan' : 'Scan',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: _selectedContainer != null ? UcoColors.lime : UcoColors.ink,
+                              ),
                             ),
                           ),
                         ],
@@ -514,22 +723,48 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 
             // Section 2: Volume & Field Quality
             _SectionCard(
-              title: '2. Volume & Field Quality',
+              title: 'Volume & Field Quality',
+              trailing: const CircleAvatar(radius: 4, backgroundColor: UcoColors.lime),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _volumeInKg ? 'Weight (kg) *' : 'Volume (Liters) *',
+                        style: const TextStyle(fontSize: 12, color: UcoColors.mutedInk, fontWeight: FontWeight.w600),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _unitToggle('Liters', !_volumeInKg, () => setState(() => _volumeInKg = false)),
+                          const SizedBox(width: 6),
+                          _unitToggle('kg', _volumeInKg, () => setState(() => _volumeInKg = true)),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
                   TextFormField(
                     controller: _volumeCtrl,
+                    onChanged: (_) => setState(() {}),
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(
-                      labelText: 'Volume (Liters) *',
-                      suffixText: 'L',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                    decoration: InputDecoration(
+                      hintText: _volumeInKg ? '0.0 kg' : '0.0 L',
+                      suffixText: _volumeInKg ? 'kg' : 'Liters',
                     ),
                     validator: (v) {
-                      final n = double.tryParse(v ?? '');
-                      if (n == null || n <= 0) return 'Enter valid volume > 0';
+                      final n = double.tryParse((v ?? '').trim());
+                      if (n == null || n <= 0) return 'Enter valid value > 0';
                       return null;
                     },
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _conversionPreview(),
+                    style: const TextStyle(fontSize: 11, color: UcoColors.limeDeep, fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 14),
                   const Text('Testing Device *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -567,48 +802,71 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Section 3: Live Camera Only Photos
+            // Section 3: Live Camera Only Photos (including Weighbridge Ticket)
             _SectionCard(
-              title: '3. Live Photo Evidence (Min 1 Required)',
-              child: Row(
+              title: 'Live Camera Evidence',
+              trailing: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: UcoColors.lime,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text('Min 1 Required', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: UcoColors.ink)),
+              ),
+              child: Column(
                 children: [
-                  Expanded(
-                    child: _PhotoCaptureTile(
-                      label: 'Pickup Photo',
-                      photo: _pickupPhoto,
-                      onTap: () => _capturePhoto(true),
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PhotoCaptureTile(
+                          label: 'Pickup Photo',
+                          photo: _pickupPhoto,
+                          onTap: () => _capturePhoto('pickup_evidence'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _PhotoCaptureTile(
+                          label: 'FFA Reading',
+                          photo: _ffaPhoto,
+                          onTap: () => _capturePhoto('ffa_reading'),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _PhotoCaptureTile(
-                      label: 'FFA Reading',
-                      photo: _ffaPhoto,
-                      onTap: () => _capturePhoto(false),
-                    ),
+                  const SizedBox(height: 10),
+                  _PhotoCaptureTile(
+                    label: 'Weighbridge Ticket (Optional)',
+                    photo: _weighbridgePhoto,
+                    height: 92,
+                    onTap: () => _capturePhoto('weighbridge_ticket'),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
 
-            // Section 4: Payment
+            // Section 4: Payment & Vendor Receipt
             _SectionCard(
-              title: '4. Payment Record',
+              title: 'Payment & Vendor Receipt',
+              trailing: const Text('Vendor Receipt', style: TextStyle(fontSize: 11, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   TextFormField(
                     controller: _paymentAmountCtrl,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Amount Paid (GHS)', prefixText: 'GHS '),
+                    decoration: const InputDecoration(
+                      labelText: 'Amount Paid to Vendor',
+                      prefixIcon: Icon(Icons.payments_outlined, color: UcoColors.mutedInk),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     children: [
                       _choiceChip('Cash', 'cash', _paymentMethod, (v) => setState(() => _paymentMethod = v)),
-                      _choiceChip('MoMo', 'momo', _paymentMethod, (v) => setState(() => _paymentMethod = v)),
+                      _choiceChip('Mobile Pay', 'momo', _paymentMethod, (v) => setState(() => _paymentMethod = v)),
                       _choiceChip('Credit', 'credit', _paymentMethod, (v) => setState(() => _paymentMethod = v)),
                       _choiceChip('Bank', 'bank', _paymentMethod, (v) => setState(() => _paymentMethod = v)),
                     ],
@@ -617,6 +875,51 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                   TextFormField(
                     controller: _paymentRefCtrl,
                     decoration: const InputDecoration(labelText: 'Payment Reference (Optional)'),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text('Confirmation Receipt Channel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      _choiceChip('WhatsApp', 'whatsapp', _receiptChannel, (v) => setState(() => _receiptChannel = v)),
+                      _choiceChip('SMS', 'sms', _receiptChannel, (v) => setState(() => _receiptChannel = v)),
+                      _choiceChip('Digital', 'digital', _receiptChannel, (v) => setState(() => _receiptChannel = v)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Section 5: Trip Cost Inputs (Optional Phase 1 Unit Economics)
+            _SectionCard(
+              title: 'Trip & Cost Inputs (Optional)',
+              trailing: const Text('Economics', style: TextStyle(fontSize: 11, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _distanceCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Dist (km)'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _fuelCostCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Fuel Cost'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _collectorPayCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(labelText: 'Collector Pay'),
+                    ),
                   ),
                 ],
               ),
@@ -633,8 +936,9 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
               decoration: BoxDecoration(
-                color: UcoColors.charcoal,
+                gradient: UcoColors.heroGradient,
                 borderRadius: BorderRadius.circular(999),
+                boxShadow: UcoColors.softCardShadow,
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -658,13 +962,43 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     );
   }
 
+  Widget _complianceChip(String text, Color bg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      child: Text(text, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: UcoColors.ink)),
+    );
+  }
+
+  Widget _unitToggle(String label, bool active, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: active ? UcoColors.charcoal : UcoColors.surfaceLow,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: active ? UcoColors.lime : UcoColors.mutedInk,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _choiceChip(String label, String value, String current, ValueChanged<String> onSelect) {
     final active = value == current;
     return ChoiceChip(
       label: Text(label),
       selected: active,
       selectedColor: UcoColors.charcoal,
-      backgroundColor: UcoColors.canvas,
+      backgroundColor: UcoColors.surfaceLow,
       labelStyle: TextStyle(
         color: active ? UcoColors.lime : UcoColors.ink,
         fontWeight: FontWeight.w600,
@@ -680,8 +1014,9 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 class _SectionCard extends StatelessWidget {
   final String title;
   final Widget child;
+  final Widget? trailing;
 
-  const _SectionCard({required this.title, required this.child});
+  const _SectionCard({required this.title, required this.child, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -690,12 +1025,18 @@ class _SectionCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: UcoColors.card,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: UcoColors.border),
+        boxShadow: UcoColors.softCardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              ?trailing,
+            ],
+          ),
           const SizedBox(height: 12),
           child,
         ],
@@ -708,8 +1049,14 @@ class _PhotoCaptureTile extends StatelessWidget {
   final String label;
   final CapturedPhoto? photo;
   final VoidCallback onTap;
+  final double height;
 
-  const _PhotoCaptureTile({required this.label, required this.photo, required this.onTap});
+  const _PhotoCaptureTile({
+    required this.label,
+    required this.photo,
+    required this.onTap,
+    this.height = 120,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -717,9 +1064,10 @@ class _PhotoCaptureTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Container(
-        height: 124,
+        height: height,
+        width: double.infinity,
         decoration: BoxDecoration(
-          color: UcoColors.canvas,
+          color: UcoColors.surfaceLow,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(color: photo != null ? UcoColors.lime : UcoColors.border, width: 1.5),
         ),
@@ -754,13 +1102,13 @@ class _PhotoCaptureTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const CircleAvatar(
-                    radius: 20,
+                    radius: 18,
                     backgroundColor: UcoColors.charcoal,
-                    child: Icon(Icons.photo_camera, color: UcoColors.lime, size: 20),
+                    child: Icon(Icons.photo_camera, color: UcoColors.lime, size: 18),
                   ),
-                  const SizedBox(height: 8),
-                  Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  const Text('Live Camera', style: TextStyle(fontSize: 10, color: UcoColors.mutedInk)),
+                  const SizedBox(height: 6),
+                  Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                  const Text('Camera only', style: TextStyle(fontSize: 10, color: UcoColors.mutedInk)),
                 ],
               ),
       ),

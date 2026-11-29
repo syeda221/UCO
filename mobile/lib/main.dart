@@ -21,7 +21,7 @@ class UcoCollectorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'UCO Trace Ghana',
+      title: 'UCO Trace',
       debugShowCheckedModeBanner: false,
       theme: UcoTheme.light(),
       home: isLoggedIn ? const HomeScreen() : const LoginScreen(),

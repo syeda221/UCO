@@ -72,19 +72,28 @@ class SyncEngine extends ChangeNotifier {
   }
 
   Future<void> registerBackgroundWorker() async {
-    await Workmanager().initialize(callbackDispatcher, isInDebugMode: kDebugMode);
+    await Workmanager().initialize(callbackDispatcher);
     await Workmanager().registerPeriodicTask(
       'uco_sync_worker_15m',
       ucoBackgroundSyncTask,
       frequency: const Duration(minutes: 15),
       constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingWorkPolicy.keep,
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
   }
 
   Future<bool> refreshMasterData() async {
     try {
       final master = await _api.fetchMasterData();
+      if (master.collectorProfile != null) {
+        final p = master.collectorProfile!;
+        await AppConfig.saveCollectorProfile(
+          name: p['name'] as String?,
+          collectorIdNumber: p['collector_id_number'] as String?,
+          assignedArea: p['assigned_area'] as String?,
+          vehicleDetails: p['vehicle_details'] as String?,
+        );
+      }
       await _db.saveMasterData(
         vendors: master.vendors,
         containers: master.containers,
@@ -130,6 +139,7 @@ class SyncEngine extends ChangeNotifier {
               syncedAt: (eventData['synced_at'] as String?) ?? DateTime.now().toUtc().toIso8601String(),
               gpsMismatchFlag: (eventData['gps_mismatch_flag'] as bool?) ?? false,
               containerMismatchFlag: (eventData['container_mismatch_flag'] as bool?) ?? false,
+              volumeAboveExpectedFlag: (eventData['volume_above_expected_flag'] as bool?) ?? false,
             );
           }
 

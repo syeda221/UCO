@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../core/theme.dart';
 import '../models/local_models.dart';
 
@@ -7,6 +8,33 @@ class CollectionDetailScreen extends StatelessWidget {
   final OfflineCollection collection;
 
   const CollectionDetailScreen({super.key, required this.collection});
+
+  String _receiptText() {
+    final kg = ucoKgFromLiters(collection.volumeLiters).toStringAsFixed(1);
+    final ffa = collection.fieldFfaPercent != null ? '${collection.fieldFfaPercent}%' : 'N/A';
+    final shortRef = collection.clientEventUuid.length >= 8
+        ? collection.clientEventUuid.substring(0, 8).toUpperCase()
+        : collection.clientEventUuid;
+    return [
+      'UCO Trace — Collection Receipt',
+      'Ref: #$shortRef${collection.serverEventId != null ? ' (Server #${collection.serverEventId})' : ''}',
+      'Vendor: ${collection.vendorName}',
+      'Container QR: ${collection.containerQrCode}',
+      'Volume: ${collection.volumeLiters.toStringAsFixed(1)} L (~$kg kg)',
+      'Field FFA: $ffa (${collection.fieldDeviceType.replaceAll('_', ' ')})',
+      'Payment: ${collection.paymentAmount.toStringAsFixed(2)} (${collection.paymentMethod.toUpperCase()})',
+      'GPS: ${collection.gpsLat.toStringAsFixed(5)}, ${collection.gpsLng.toStringAsFixed(5)}',
+      'Time: ${collection.collectedAt}',
+    ].join('\n');
+  }
+
+  Future<void> _copyReceipt(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: _receiptText()));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Vendor receipt copied — paste in WhatsApp or SMS to send.')),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,8 +70,9 @@ class CollectionDetailScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: UcoColors.charcoal,
+              gradient: UcoColors.heroGradient,
               borderRadius: BorderRadius.circular(24),
+              boxShadow: UcoColors.softCardShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -51,7 +80,7 @@ class CollectionDetailScreen extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('LOCKED GPS COORDINATES', style: TextStyle(color: Color(0xFFA3A6A0), fontSize: 11)),
+                    const Text('LOCKED GPS COORDINATES', style: TextStyle(color: Color(0xFFA3A6A0), fontSize: 11, fontWeight: FontWeight.w700)),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
@@ -80,6 +109,31 @@ class CollectionDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
+          if (collection.serverEventId != null ||
+              collection.gpsMismatchFlag ||
+              collection.containerMismatchFlag ||
+              collection.volumeAboveExpectedFlag)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: _InfoCard(
+                title: 'Audit & Verification',
+                children: [
+                  if (collection.serverEventId != null)
+                    _kv('Server Record', '#${collection.serverEventId}'),
+                  _kv(
+                    'GPS Proximity',
+                    collection.gpsMismatchFlag ? 'Flagged (>200m from vendor)' : 'Verified within range',
+                  ),
+                  _kv(
+                    'Container Check',
+                    collection.containerMismatchFlag ? 'Flagged (assigned elsewhere)' : 'Verified match',
+                  ),
+                  if (collection.volumeAboveExpectedFlag)
+                    _kv('Monthly Volume', 'Flagged (exceeds vendor expected volume)'),
+                ],
+              ),
+            ),
+
           // Vendor & Container
           _InfoCard(
             title: 'Vendor & Container',
@@ -100,7 +154,10 @@ class CollectionDetailScreen extends StatelessWidget {
           _InfoCard(
             title: 'Volume & Field Quality',
             children: [
-              _kv('Volume', '${collection.volumeLiters.toStringAsFixed(1)} L'),
+              _kv(
+                'Volume',
+                '${collection.volumeLiters.toStringAsFixed(1)} L (≈ ${ucoKgFromLiters(collection.volumeLiters).toStringAsFixed(1)} kg)',
+              ),
               _kv('Device Used', collection.fieldDeviceType.replaceAll('_', ' ').toUpperCase()),
               _kv('Field FFA %', collection.fieldFfaPercent != null ? '${collection.fieldFfaPercent}%' : 'N/A'),
               _kv('Field MIU %', collection.fieldMiuPercent != null ? '${collection.fieldMiuPercent}%' : 'N/A'),
@@ -108,14 +165,39 @@ class CollectionDetailScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          // Payment
+          // Payment & Trip Cost
           _InfoCard(
-            title: 'Payment Record',
+            title: 'Payment, Cost Inputs & Receipt',
             children: [
-              _kv('Amount', 'GHS ${collection.paymentAmount.toStringAsFixed(2)}'),
-              _kv('Method', collection.paymentMethod.toUpperCase()),
+              _kv('Amount Paid', collection.paymentAmount.toStringAsFixed(2)),
+              _kv('Method', collection.paymentMethod == 'momo' ? 'Mobile Pay' : collection.paymentMethod.toUpperCase()),
               if (collection.paymentReference != null && collection.paymentReference!.isNotEmpty)
                 _kv('Reference', collection.paymentReference!),
+              if (collection.tripDistanceKm != null || collection.fuelTripCost != null || collection.collectorPay != null) ...[
+                if (collection.tripDistanceKm != null)
+                  _kv('Trip Distance', '${collection.tripDistanceKm!.toStringAsFixed(1)} km'),
+                if (collection.fuelTripCost != null)
+                  _kv('Fuel / Trip Cost', collection.fuelTripCost!.toStringAsFixed(2)),
+                if (collection.collectorPay != null)
+                  _kv('Collector Pay', collection.collectorPay!.toStringAsFixed(2)),
+              ],
+              _kv('Receipt Channel', (collection.receiptChannel ?? 'digital').toUpperCase()),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: UcoColors.lime,
+                    foregroundColor: UcoColors.ink,
+                    elevation: 0,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                  ),
+                  onPressed: () => _copyReceipt(context),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: const Text('Copy Vendor Receipt (SMS / WhatsApp)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -142,7 +224,7 @@ class CollectionDetailScreen extends StatelessWidget {
                       ),
                     const SizedBox(height: 6),
                     Text(
-                      '${photo.photoType} • ${photo.uploadStatus.toUpperCase()}',
+                      '${photo.photoType.replaceAll('_', ' ').toUpperCase()} • ${photo.uploadStatus.toUpperCase()}',
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                     Text(
@@ -166,7 +248,7 @@ class CollectionDetailScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 110,
+            width: 118,
             child: Text(label, style: const TextStyle(fontSize: 12, color: UcoColors.mutedInk)),
           ),
           Expanded(
