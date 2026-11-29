@@ -32,13 +32,17 @@ Route::prefix('admin')
         Route::get('/vendors/{vendor}/docs/{index}', [VendorController::class, 'downloadDoc'])->name('vendors.doc');
 
         Route::get('/containers', [ContainerController::class, 'index'])->name('containers.index');
+        Route::get('/containers/create', [ContainerController::class, 'create'])->name('containers.create');
         Route::post('/containers', [ContainerController::class, 'store'])->name('containers.store');
         Route::post('/containers/batch', [ContainerController::class, 'generateBatch'])->name('containers.batch');
-        Route::put('/containers/{container}', [ContainerController::class, 'update'])->name('containers.update');
         Route::get('/containers/print-qr', [ContainerController::class, 'printQrPdf'])->name('containers.print-qr');
+        Route::get('/containers/{container}/edit', [ContainerController::class, 'edit'])->name('containers.edit');
+        Route::put('/containers/{container}', [ContainerController::class, 'update'])->name('containers.update');
 
         Route::get('/collectors', [CollectorController::class, 'index'])->name('collectors.index');
+        Route::get('/collectors/create', [CollectorController::class, 'create'])->name('collectors.create');
         Route::post('/collectors', [CollectorController::class, 'store'])->name('collectors.store');
+        Route::get('/collectors/{collector}/edit', [CollectorController::class, 'edit'])->name('collectors.edit');
         Route::put('/collectors/{collector}', [CollectorController::class, 'update'])->name('collectors.update');
 
         Route::get('/events', [CollectionEventController::class, 'index'])->name('events.index');

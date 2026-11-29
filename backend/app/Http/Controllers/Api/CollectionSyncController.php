@@ -41,6 +41,10 @@ class CollectionSyncController extends Controller
             'payment_amount' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'payment_method' => ['nullable', Rule::in(CollectionEvent::PAYMENT_METHODS)],
             'payment_reference' => ['nullable', 'string', 'max:100'],
+            'collector_pay' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'fuel_trip_cost' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'trip_distance_km' => ['nullable', 'numeric', 'min:0', 'max:10000'],
+            'receipt_channel' => ['nullable', Rule::in(CollectionEvent::RECEIPT_CHANNELS)],
         ]);
 
         $result = $this->syncService->syncEvent($request->user(), $validated, $request->ip());
@@ -52,9 +56,12 @@ class CollectionSyncController extends Controller
                 'id' => $event->id,
                 'client_event_uuid' => $event->client_event_uuid,
                 'synced_at' => $event->synced_at?->toIso8601String(),
+                'volume_liters' => $event->volume_liters,
+                'volume_kg' => $event->computedKg(),
                 'gps_distance_meters' => $event->gps_distance_meters,
                 'gps_mismatch_flag' => $event->gps_mismatch_flag,
                 'container_mismatch_flag' => $event->container_mismatch_flag,
+                'volume_above_expected_flag' => (bool) $event->volume_above_expected_flag,
                 'photos_count' => $event->photos->count(),
             ],
         ], $result['status'] === 'created' ? 201 : 200);
@@ -182,12 +189,20 @@ class CollectionSyncController extends Controller
                     'gps_lng' => $event->gps_lng,
                     'gps_accuracy_meters' => $event->gps_accuracy_meters,
                     'volume_liters' => $event->volume_liters,
+                    'volume_kg' => $event->computedKg(),
                     'field_ffa_percent' => $event->field_ffa_percent,
                     'field_miu_percent' => $event->field_miu_percent,
                     'field_device_type' => $event->field_device_type,
                     'payment_amount' => $event->payment_amount,
                     'payment_method' => $event->payment_method,
                     'payment_reference' => $event->payment_reference,
+                    'collector_pay' => $event->collector_pay,
+                    'fuel_trip_cost' => $event->fuel_trip_cost,
+                    'trip_distance_km' => $event->trip_distance_km,
+                    'receipt_channel' => $event->receipt_channel,
+                    'gps_mismatch_flag' => (bool) $event->gps_mismatch_flag,
+                    'container_mismatch_flag' => (bool) $event->container_mismatch_flag,
+                    'volume_above_expected_flag' => (bool) $event->volume_above_expected_flag,
                     'photos_count' => $event->photos->count(),
                 ];
             });

@@ -322,4 +322,87 @@ class CollectionSyncTest extends TestCase
         }
         $this->assertTrue($deleteBlocked);
     }
+
+    public function test_phase1_scope_fields_collector_profile_weighbridge_photo_and_above_expected_flag(): void
+    {
+        Storage::fake('local');
+
+        $collector = $this->createCollector([
+            'collector_id_number' => 'COL-777',
+            'assigned_area' => 'Airport Residential',
+            'vehicle_details' => 'Motor King - GR-8890-24',
+        ]);
+
+        // Vendor expects 20 kg/mo (~21.74 L at 0.92 kg/L density)
+        $vendor = $this->createVendor([
+            'area_zone' => 'Airport Residential',
+            'expected_monthly_volume' => 20.0,
+            'expected_volume_unit' => 'kg',
+        ]);
+        $container = $this->createContainer($vendor);
+
+        $this->postJson('/api/v1/auth/login', [
+            'identifier' => $collector->email,
+            'password' => 'Secret123!',
+            'device_name' => 'Redmi-Note',
+        ])
+            ->assertStatus(200)
+            ->assertJsonPath('collector.collector_id_number', 'COL-777')
+            ->assertJsonPath('collector.assigned_area', 'Airport Residential')
+            ->assertJsonPath('collector.vehicle_details', 'Motor King - GR-8890-24');
+
+        $this->actingAs($collector, 'sanctum')
+            ->getJson('/api/v1/master-data')
+            ->assertStatus(200)
+            ->assertJsonPath('collector_profile.collector_id_number', 'COL-777')
+            ->assertJsonPath('collector_profile.assigned_area', 'Airport Residential')
+            ->assertJsonPath('collector_profile.vehicle_details', 'Motor King - GR-8890-24');
+
+        $uuid = (string) Str::uuid();
+        $this->actingAs($collector, 'sanctum')->postJson('/api/v1/collections/sync', [
+            'client_event_uuid' => $uuid,
+            'vendor_id' => $vendor->id,
+            'container_id' => $container->id,
+            'scan_method' => 'qr_scan',
+            'collected_at' => now()->toIso8601String(),
+            'gps_lat' => 5.6037,
+            'gps_lng' => -0.1870,
+            'volume_liters' => 25.0,
+            'field_device_type' => 'colorimetric_kit',
+            'payment_amount' => 125.0,
+            'payment_method' => 'cash',
+            'collector_pay' => 20.0,
+            'fuel_trip_cost' => 11.5,
+            'trip_distance_km' => 9.8,
+            'receipt_channel' => 'whatsapp',
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('event.volume_above_expected_flag', true);
+
+        $event = CollectionEvent::where('client_event_uuid', $uuid)->firstOrFail();
+        $this->assertEquals(23.0, (float) $event->volume_kg);
+        $this->assertTrue($event->volume_above_expected_flag);
+        $this->assertEquals(20.0, (float) $event->collector_pay);
+        $this->assertEquals(11.5, (float) $event->fuel_trip_cost);
+        $this->assertEquals(9.8, (float) $event->trip_distance_km);
+        $this->assertEquals('whatsapp', $event->receipt_channel);
+
+        $ticket = UploadedFile::fake()->image('weighbridge.jpg');
+        $hash = hash_file('sha256', $ticket->getRealPath());
+        $this->actingAs($collector, 'sanctum')
+            ->postJson("/api/v1/collections/{$uuid}/photos", [
+                'photo' => $ticket,
+                'photo_type' => 'weighbridge_ticket',
+                'sha256_hash' => $hash,
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('status', 'uploaded');
+
+        $this->actingAs($collector, 'sanctum')
+            ->getJson('/api/v1/collections/my-history')
+            ->assertStatus(200)
+            ->assertJsonPath('events.0.volume_above_expected_flag', true)
+            ->assertJsonPath('events.0.receipt_channel', 'whatsapp')
+            ->assertJsonPath('events.0.volume_kg', 23);
+    }
 }

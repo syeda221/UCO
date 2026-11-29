@@ -53,6 +53,11 @@ class AdminConsoleTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.collectors.index'))
             ->assertStatus(200)
+            ->assertSee('Collectors');
+
+        $this->actingAs($admin)
+            ->get(route('admin.collectors.create'))
+            ->assertStatus(200)
             ->assertSee('autocomplete="new-password"', false);
     }
 
@@ -309,5 +314,178 @@ class AdminConsoleTest extends TestCase
         $this->assertFalse($freshVendor->produces_10_plus_tonnes_monthly);
         $this->assertFalse($freshVendor->has_animal_origin);
         $this->assertEquals($existingIsccPath, $freshVendor->iscc_doc_path);
+    }
+
+    public function test_admin_separated_collectors_and_containers_crud_with_phase1_profile_and_qr_filters(): void
+    {
+        $admin = $this->createAdmin();
+        $vendor = Vendor::create([
+            'vendor_code' => 'VND-300',
+            'name' => 'Osu Marina Bistro',
+            'tier' => 'restaurant',
+            'area_zone' => 'Osu Corridor',
+            'gps_lat' => 5.5560,
+            'gps_lng' => -0.1820,
+            'mou_status' => 'mou_active',
+        ]);
+
+        // Create collector on dedicated /create route with Phase 1 fields
+        $this->actingAs($admin)
+            ->post(route('admin.collectors.store'), [
+                'name' => 'Ibrahim Mensah',
+                'email' => 'ibrahim@ucotrace.com',
+                'phone' => '+233240112233',
+                'collector_id_number' => 'COL-088',
+                'assigned_area' => 'Osu Corridor',
+                'vehicle_details' => 'Tricycle Aboboyaa - GE-4412-24',
+                'password' => 'SecretPass123!',
+            ])
+            ->assertRedirect(route('admin.collectors.index'));
+
+        $collector = User::where('email', 'ibrahim@ucotrace.com')->firstOrFail();
+        $this->assertEquals('COL-088', $collector->collector_id_number);
+        $this->assertEquals('Osu Corridor', $collector->assigned_area);
+        $this->assertEquals('Tricycle Aboboyaa - GE-4412-24', $collector->vehicle_details);
+
+        // Collector directory filter & edit page
+        $this->actingAs($admin)
+            ->get(route('admin.collectors.index', ['assigned_area' => 'Osu Corridor']))
+            ->assertStatus(200)
+            ->assertSee('Ibrahim Mensah')
+            ->assertSee('COL-088');
+
+        $this->actingAs($admin)
+            ->get(route('admin.collectors.edit', $collector))
+            ->assertStatus(200)
+            ->assertSee('COL-088')
+            ->assertSee('Tricycle Aboboyaa - GE-4412-24');
+
+        // Dedicated Container create + edit + lowercase QR normalization guard
+        $this->actingAs($admin)->get(route('admin.containers.create'))->assertStatus(200);
+
+        $this->actingAs($admin)->post(route('admin.containers.store'), [
+            'qr_code' => 'qp-25l-001',
+            'qualiplast_tier' => '25L Heavy Drum',
+            'capacity_liters' => 25,
+            'assigned_vendor_id' => $vendor->id,
+        ])->assertRedirect(route('admin.containers.index'));
+
+        $container = Container::where('qr_code', 'QP-25L-001')->firstOrFail();
+
+        // Duplicate lowercase variant is rejected after normalization
+        $this->actingAs($admin)->post(route('admin.containers.store'), [
+            'qr_code' => 'qp-25l-001',
+            'qualiplast_tier' => '25L Heavy Drum',
+            'capacity_liters' => 25,
+        ])->assertSessionHasErrors('qr_code');
+
+        $this->actingAs($admin)->get(route('admin.containers.edit', $container))->assertStatus(200);
+
+        $this->actingAs($admin)->put(route('admin.containers.update', $container), [
+            'qualiplast_tier' => '50L Drum',
+            'capacity_liters' => 50,
+            'assigned_vendor_id' => '',
+            'status' => 'damaged',
+        ])->assertRedirect(route('admin.containers.index'));
+
+        $freshContainer = $container->fresh();
+        $this->assertEquals('50L Drum', $freshContainer->qualiplast_tier);
+        $this->assertEquals(50, $freshContainer->capacity_liters);
+        $this->assertNull($freshContainer->assigned_vendor_id);
+        $this->assertEquals('damaged', $freshContainer->status);
+
+        // Filtered container list + filtered QR sticker PDF
+        $this->actingAs($admin)
+            ->get(route('admin.containers.index', ['vendor_id' => 'unassigned', 'status' => 'damaged']))
+            ->assertStatus(200)
+            ->assertSee('QP-25L-001');
+
+        $this->actingAs($admin)
+            ->get(route('admin.containers.print-qr', ['vendor_id' => 'unassigned', 'status' => 'damaged']))
+            ->assertStatus(200)
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_admin_events_displays_phase1_kpis_kg_above_expected_flag_and_cost_correction(): void
+    {
+        $admin = $this->createAdmin();
+        $collector = User::create([
+            'name' => 'Kojo Field',
+            'email' => 'kojo@ucotrace.com',
+            'phone' => '+233240223344',
+            'collector_id_number' => 'COL-099',
+            'assigned_area' => 'Tema Hub',
+            'password' => Hash::make('Secret123!'),
+            'role' => User::ROLE_COLLECTOR,
+            'is_active' => true,
+        ]);
+        $vendor = Vendor::create([
+            'vendor_code' => 'VND-400',
+            'name' => 'Tema Chop Bar',
+            'tier' => 'restaurant',
+            'gps_lat' => 5.6698,
+            'gps_lng' => -0.0166,
+            'mou_status' => 'mou_active',
+        ]);
+        $container = Container::create([
+            'qr_code' => 'QP-20L-400',
+            'qualiplast_tier' => '20L Jerrycan',
+            'capacity_liters' => 20,
+            'assigned_vendor_id' => $vendor->id,
+            'status' => 'active',
+        ]);
+
+        $event = CollectionEvent::create([
+            'client_event_uuid' => (string) Str::uuid(),
+            'vendor_id' => $vendor->id,
+            'collector_id' => $collector->id,
+            'container_id' => $container->id,
+            'scan_method' => 'qr_scan',
+            'collected_at' => now(),
+            'synced_at' => now(),
+            'gps_lat' => 5.6698,
+            'gps_lng' => -0.0166,
+            'volume_liters' => 30.0,
+            'volume_kg' => 27.60,
+            'volume_above_expected_flag' => true,
+            'field_device_type' => 'digital_probe',
+            'payment_amount' => 150.0,
+            'payment_method' => 'momo',
+            'collector_pay' => 25.0,
+            'fuel_trip_cost' => 14.5,
+            'trip_distance_km' => 12.4,
+            'receipt_channel' => 'whatsapp',
+            'created_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.events.index', ['flag' => 'above_expected']))
+            ->assertStatus(200)
+            ->assertSee('Tema Chop Bar')
+            ->assertSee('30.0 L');
+
+        $this->actingAs($admin)
+            ->get(route('admin.events.show', $event))
+            ->assertStatus(200)
+            ->assertSee('whatsapp')
+            ->assertSee('12.4');
+
+        $this->actingAs($admin)
+            ->post(route('admin.events.correction', $event), [
+                'volume_liters' => 28.0,
+                'payment_amount' => 140.0,
+                'payment_method' => 'momo',
+                'collector_pay' => 30.0,
+                'fuel_trip_cost' => 16.0,
+                'trip_distance_km' => 13.0,
+                'correction_reason' => 'Reweighed at hub intake scale.',
+            ])
+            ->assertRedirect();
+
+        $correction = CollectionEvent::where('supersedes_event_id', $event->id)->firstOrFail();
+        $this->assertEquals(25.76, (float) $correction->volume_kg);
+        $this->assertEquals(30.0, (float) $correction->collector_pay);
+        $this->assertEquals(16.0, (float) $correction->fuel_trip_cost);
+        $this->assertEquals(13.0, (float) $correction->trip_distance_km);
     }
 }

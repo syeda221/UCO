@@ -5,7 +5,9 @@
     <title>UCO Container QR Stickers</title>
     <style>
         body { font-family: DejaVu Sans, sans-serif; margin: 16px; color: #141513; }
-        h1 { font-size: 14px; margin: 0 0 12px 0; }
+        .header { background: #1A1C19; color: #FFFFFF; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
+        .header h1 { font-size: 13px; margin: 0; color: #B6F500; letter-spacing: 0.4px; }
+        .header .sub { font-size: 9px; color: #D6D8D2; margin-top: 2px; }
         table.grid { width: 100%; border-collapse: separate; border-spacing: 10px; }
         td.sticker {
             width: 33.3%;
@@ -16,16 +18,29 @@
             vertical-align: top;
             page-break-inside: avoid;
         }
-        .brand { font-size: 9px; font-weight: bold; letter-spacing: 0.5px; color: #5D5F5B; margin-bottom: 6px; }
+        .brand {
+            display: inline-block;
+            background: #B6F500;
+            color: #141513;
+            font-size: 8px;
+            font-weight: bold;
+            letter-spacing: 0.6px;
+            padding: 2px 8px;
+            border-radius: 99px;
+            margin-bottom: 6px;
+        }
         .qr img { width: 110px; height: 110px; }
         .code { font-size: 13px; font-weight: bold; margin-top: 6px; font-family: monospace; }
         .meta { font-size: 9px; color: #5D5F5B; margin-top: 3px; }
     </style>
 </head>
 <body>
-    <h1>UCO Trace — Container QR Stickers</h1>
+    <div class="header">
+        <h1>UCO TRACE &mdash; CONTAINER QR STICKERS</h1>
+        <div class="sub">Total labels: {{ $items->count() }} &bull; Scan with Collector App before loading oil</div>
+    </div>
     @if($items->isEmpty())
-        <p style="font-size: 12px;">No active containers selected.</p>
+        <p style="font-size: 12px;">No matching active containers found for QR sticker print.</p>
     @else
         <table class="grid">
             @foreach($items->chunk(3) as $row)
@@ -39,7 +54,7 @@
                                 {{ $item['container']->qualiplast_tier }} ({{ number_format($item['container']->capacity_liters, 0) }}L)
                             </div>
                             <div class="meta">
-                                {{ $item['container']->assignedVendor ? $item['container']->assignedVendor->vendor_code . ' - ' . $item['container']->assignedVendor->name : 'Unassigned Stock' }}
+                                {{ $item['container']->assignedVendor ? $item['container']->assignedVendor->vendor_code . ' - ' . $item['container']->assignedVendor->name : 'Depot Stock' }}
                             </div>
                         </td>
                     @endforeach

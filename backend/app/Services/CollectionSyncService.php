@@ -89,6 +89,24 @@ class CollectionSyncService
         ) {
             $now = now();
             $collectedAt = Carbon::parse($data['collected_at'])->utc();
+            $volumeLiters = round((float) $data['volume_liters'], 2);
+            $volumeKg = round($volumeLiters * CollectionEvent::UCO_DENSITY_KG_PER_LITER, 2);
+
+            $volumeAboveExpected = false;
+            if ($vendor->expected_monthly_volume !== null && (float) $vendor->expected_monthly_volume > 0) {
+                $expectedLiters = $vendor->expected_volume_unit === 'kg'
+                    ? ((float) $vendor->expected_monthly_volume / CollectionEvent::UCO_DENSITY_KG_PER_LITER)
+                    : (float) $vendor->expected_monthly_volume;
+
+                $monthCollected = (float) CollectionEvent::query()
+                    ->where('vendor_id', $vendor->id)
+                    ->whereYear('collected_at', $collectedAt->year)
+                    ->whereMonth('collected_at', $collectedAt->month)
+                    ->whereDoesntHave('supersededBy')
+                    ->sum('volume_liters');
+
+                $volumeAboveExpected = ($monthCollected + $volumeLiters) > $expectedLiters;
+            }
 
             $event = CollectionEvent::create([
                 'client_event_uuid' => $data['client_event_uuid'],
@@ -98,6 +116,7 @@ class CollectionSyncService
                 'scan_method' => $scanMethod,
                 'fallback_reason' => $fallbackReason,
                 'container_mismatch_flag' => $containerMismatch,
+                'volume_above_expected_flag' => $volumeAboveExpected,
                 'collected_at' => $collectedAt,
                 'synced_at' => $now,
                 'gps_lat' => $data['gps_lat'],
@@ -106,13 +125,18 @@ class CollectionSyncService
                 'gps_is_mocked' => (bool) ($data['gps_is_mocked'] ?? false),
                 'gps_distance_meters' => $gpsEval['distance_meters'],
                 'gps_mismatch_flag' => $gpsEval['is_mismatch'],
-                'volume_liters' => $data['volume_liters'],
+                'volume_liters' => $volumeLiters,
+                'volume_kg' => $volumeKg,
                 'field_ffa_percent' => $data['field_ffa_percent'] ?? null,
                 'field_miu_percent' => $data['field_miu_percent'] ?? null,
                 'field_device_type' => $data['field_device_type'],
                 'payment_amount' => $data['payment_amount'] ?? 0,
                 'payment_method' => $data['payment_method'] ?? 'cash',
                 'payment_reference' => $data['payment_reference'] ?? null,
+                'collector_pay' => $data['collector_pay'] ?? null,
+                'fuel_trip_cost' => $data['fuel_trip_cost'] ?? null,
+                'trip_distance_km' => $data['trip_distance_km'] ?? null,
+                'receipt_channel' => $data['receipt_channel'] ?? null,
                 'created_at' => $now,
             ]);
 
@@ -129,9 +153,11 @@ class CollectionSyncService
                     'vendor_code' => $vendor->vendor_code,
                     'container_qr' => $container->qr_code,
                     'scan_method' => $scanMethod,
+                    'volume_kg' => $volumeKg,
                     'gps_distance_meters' => $gpsEval['distance_meters'],
                     'gps_mismatch_flag' => $gpsEval['is_mismatch'],
                     'container_mismatch_flag' => $containerMismatch,
+                    'volume_above_expected_flag' => $volumeAboveExpected,
                 ],
                 ipAddress: $ipAddress
             );

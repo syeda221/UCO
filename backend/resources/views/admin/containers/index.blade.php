@@ -1,180 +1,173 @@
 @extends('layouts.admin')
 
 @section('title', 'Containers & QR Registry')
-@section('heading', 'Qualiplast Containers & QR Stickers')
+@section('heading', 'Containers & QR Stickers')
 
 @section('header_actions')
-    <a href="{{ route('admin.containers.print-qr', request()->only('vendor_id')) }}" target="_blank"
+    <a href="{{ route('admin.containers.print-qr', request()->only(['search', 'status', 'vendor_id', 'capacity_liters'])) }}" target="_blank"
        class="px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-semibold flex items-center gap-2 hover:opacity-90">
         <span class="w-2 h-2 rounded-full bg-[#B6F500]"></span>
-        Print QR Stickers (PDF)
+        <span>Print QR Stickers (PDF)</span>
+    </a>
+    <a href="{{ route('admin.containers.create') }}"
+       class="px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold flex items-center gap-2 shadow-sm hover:brightness-95 transition">
+        <span class="w-5 h-5 rounded-full bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+        </span>
+        <span>Register / Batch QR</span>
     </a>
 @endsection
 
 @section('content')
-    <!-- Stats -->
+    <!-- Stitch Stats Strip -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div class="bg-white rounded-[20px] p-5 border border-[#E6E7E3]">
-            <div class="text-xs text-[#7A7D78]">Total Containers</div>
-            <div class="font-display font-bold text-2xl mt-1">{{ $stats['total'] }}</div>
-        </div>
-        <div class="bg-white rounded-[20px] p-5 border border-[#E6E7E3]">
-            <div class="text-xs text-[#7A7D78]">Active QR Units</div>
-            <div class="font-display font-bold text-2xl mt-1">{{ $stats['active'] }}</div>
-        </div>
-        <div class="bg-white rounded-[20px] p-5 border border-[#E6E7E3]">
-            <div class="text-xs text-[#7A7D78]">Assigned to Vendors</div>
-            <div class="font-display font-bold text-2xl mt-1">{{ $stats['assigned'] }}</div>
-        </div>
-        <div class="bg-white rounded-[20px] p-5 border border-[#E6E7E3]">
-            <div class="text-xs text-[#7A7D78]">Damaged</div>
-            <div class="font-display font-bold text-2xl mt-1">{{ $stats['damaged'] }}</div>
-        </div>
+        <x-admin.kpi-card label="Total Containers" :value="$stats['total']">
+            <x-slot:icon>
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+                    <rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 4h3v3h-3z"/>
+                </svg>
+            </x-slot:icon>
+        </x-admin.kpi-card>
+
+        <x-admin.kpi-card label="Active QR Units" :value="$stats['active']" variant="volt">
+            <x-slot:icon>
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12"/>
+                </svg>
+            </x-slot:icon>
+        </x-admin.kpi-card>
+
+        <x-admin.kpi-card label="Assigned to Vendors" :value="$stats['assigned']">
+            <x-slot:icon>
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+                </svg>
+            </x-slot:icon>
+        </x-admin.kpi-card>
+
+        <x-admin.kpi-card label="Damaged / Retired" :value="$stats['damaged']" :alert="$stats['damaged'] > 0">
+            <x-slot:icon>
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                    <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+            </x-slot:icon>
+        </x-admin.kpi-card>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <!-- Single Add -->
-        <form method="POST" action="{{ route('admin.containers.store') }}" class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] space-y-3">
-            @csrf
-            <h2 class="font-display font-bold text-base">Register Single Container</h2>
-            <input type="text" name="qr_code" placeholder="QR Code (e.g. QP-20L-001)" required
-                   class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-mono uppercase">
-            <div class="grid grid-cols-2 gap-3">
-                <input type="text" name="qualiplast_tier" value="20L Jerrycan" required
-                       class="px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                <input type="number" step="0.1" name="capacity_liters" value="20" required
-                       class="px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-            </div>
-            <select name="assigned_vendor_id" class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                <option value="">Unassigned (Depot Stock)</option>
-                @foreach($vendors as $v)
-                    <option value="{{ $v->id }}">{{ $v->vendor_code }} — {{ $v->name }}</option>
-                @endforeach
-            </select>
-            <button type="submit" class="w-full py-2.5 rounded-full bg-[#1A1C19] text-white text-xs font-semibold">
-                + Add Container
-            </button>
-        </form>
+    <!-- Filter Bar -->
+    <form method="GET" action="{{ route('admin.containers.index') }}" class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 flex flex-wrap gap-3 items-center shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
+        <div class="relative flex-1 min-w-[200px]">
+            <svg class="w-4 h-4 text-[#7A7D78] absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="Search QR code or tier..."
+                   class="w-full pl-10 pr-4 py-2 rounded-full bg-[#F5F5F3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+        </div>
 
-        <!-- Batch Generate -->
-        <form method="POST" action="{{ route('admin.containers.batch') }}" class="lg:col-span-2 bg-white rounded-[24px] p-6 border border-[#E6E7E3] space-y-3">
-            @csrf
-            <div class="flex items-center justify-between">
-                <h2 class="font-display font-bold text-base">Batch Generate QR Stickers</h2>
-                <span class="text-xs text-[#7A7D78]">Auto-creates unique sequential QR codes</span>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div>
-                    <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Prefix</label>
-                    <input type="text" name="prefix" value="QP-20L" required
-                           class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-mono uppercase">
-                </div>
-                <div>
-                    <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Qualiplast Tier</label>
-                    <input type="text" name="qualiplast_tier" value="20L Jerrycan" required
-                           class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                </div>
-                <div>
-                    <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Capacity (L)</label>
-                    <input type="number" step="0.1" name="capacity_liters" value="20" required
-                           class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                </div>
-                <div>
-                    <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Quantity (1–100)</label>
-                    <input type="number" name="quantity" value="10" min="1" max="100" required
-                           class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-                <select name="assigned_vendor_id" class="flex-1 min-w-[220px] px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                    <option value="">Leave Unassigned (Depot Stock)</option>
-                    @foreach($vendors as $v)
-                        <option value="{{ $v->id }}">Assign all to {{ $v->vendor_code }} — {{ $v->name }}</option>
-                    @endforeach
-                </select>
-                <button type="submit" class="px-6 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold">
-                    Generate QR Batch
-                </button>
-            </div>
-        </form>
-    </div>
+        <select name="status" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <option value="">All Statuses</option>
+            <option value="active" @selected(request('status') === 'active')>Active</option>
+            <option value="damaged" @selected(request('status') === 'damaged')>Damaged</option>
+            <option value="retired" @selected(request('status') === 'retired')>Retired</option>
+        </select>
 
-    <!-- Filter & List -->
-    <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3]">
-        <form method="GET" action="{{ route('admin.containers.index') }}" class="flex flex-wrap gap-3 mb-5">
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Search QR code..."
-                   class="px-4 py-2 rounded-full bg-[#F5F5F3] text-sm flex-1 min-w-[180px]">
-            <select name="status" class="px-4 py-2 rounded-full bg-[#F5F5F3] text-sm">
-                <option value="">All Statuses</option>
-                <option value="active" @selected(request('status') === 'active')>Active</option>
-                <option value="damaged" @selected(request('status') === 'damaged')>Damaged</option>
-                <option value="retired" @selected(request('status') === 'retired')>Retired</option>
-            </select>
-            <select name="vendor_id" class="px-4 py-2 rounded-full bg-[#F5F5F3] text-sm">
-                <option value="">All Vendors</option>
-                <option value="unassigned" @selected(request('vendor_id') === 'unassigned')>Unassigned Only</option>
-                @foreach($vendors as $v)
-                    <option value="{{ $v->id }}" @selected((string) request('vendor_id') === (string) $v->id)>{{ $v->vendor_code }} — {{ $v->name }}</option>
-                @endforeach
-            </select>
-            <button type="submit" class="px-5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-semibold">Filter</button>
-        </form>
+        <select name="vendor_id" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <option value="">All Vendors</option>
+            <option value="unassigned" @selected(request('vendor_id') === 'unassigned')>Unassigned (Depot Stock)</option>
+            @foreach($vendors as $v)
+                <option value="{{ $v->id }}" @selected((string) request('vendor_id') === (string) $v->id)>{{ $v->vendor_code }} — {{ $v->name }}</option>
+            @endforeach
+        </select>
 
+        <select name="capacity_liters" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <option value="">All Capacities</option>
+            @foreach([10, 15, 20, 25, 50, 200] as $cap)
+                <option value="{{ $cap }}" @selected((string) request('capacity_liters') === (string) $cap)>{{ $cap }}L</option>
+            @endforeach
+        </select>
+
+        <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
+            <span>Filter</span>
+        </button>
+        @if(request()->hasAny(['search', 'status', 'vendor_id', 'capacity_liters']))
+            <a href="{{ route('admin.containers.index') }}" class="text-xs font-bold text-[#5D5F5B] underline">Reset</a>
+        @endif
+    </form>
+
+    <!-- Containers Directory -->
+    <x-admin.panel>
         @if($containers->isEmpty())
-            <div class="py-12 text-center text-sm text-[#7A7D78]">
-                No containers registered yet. Add one or generate a QR batch above.
+            <div class="py-12 text-center text-sm text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">
+                No containers registered yet. Click "+ Register / Batch QR" above to create QR containers.
             </div>
         @else
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="text-xs text-[#7A7D78] border-b border-[#E6E7E3]">
+                    <thead class="text-xs uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
                         <tr>
-                            <th class="py-3 pr-4">QR Preview</th>
-                            <th class="py-3 pr-4">QR Code</th>
-                            <th class="py-3 pr-4">Qualiplast Tier</th>
-                            <th class="py-3 pr-4">Assigned Vendor &amp; Status</th>
-                            <th class="py-3 pr-4">Last Scanned</th>
-                            <th class="py-3">Sticker</th>
+                            <th class="py-3 px-3 rounded-l-xl">QR</th>
+                            <th class="py-3 px-3">QR Code</th>
+                            <th class="py-3 px-3">Container Tier &amp; Capacity</th>
+                            <th class="py-3 px-3">Assigned Vendor</th>
+                            <th class="py-3 px-3">Status</th>
+                            <th class="py-3 px-3">Last Scanned</th>
+                            <th class="py-3 px-3 rounded-r-xl text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#F0F1EE]">
                         @foreach($containers as $container)
-                            <tr>
-                                <td class="py-3 pr-4">
-                                    <div class="w-12 h-12 p-1 rounded-xl bg-[#F5F5F3] flex items-center justify-center">
-                                        {!! \SimpleSoftwareIO\QrCode\Facades\QrCode::size(40)->generate($container->qr_code) !!}
+                            <tr class="hover:bg-[#F5F5F3]/60 transition">
+                                <td class="py-3 px-3">
+                                    <div class="w-12 h-12 p-1 rounded-xl bg-[#F5F5F3] border border-[#E6E7E3] flex items-center justify-center">
+                                        {!! \SimpleSoftwareIO\QrCode\Facades\QrCode::size(38)->generate($container->qr_code) !!}
                                     </div>
                                 </td>
-                                <td class="py-3 pr-4 font-mono text-xs font-bold">{{ $container->qr_code }}</td>
-                                <td class="py-3 pr-4 text-xs">
-                                    {{ $container->qualiplast_tier }} ({{ number_format($container->capacity_liters, 0) }}L)
+                                <td class="py-3 px-3 font-mono text-xs font-bold text-[#141513]">{{ $container->qr_code }}</td>
+                                <td class="py-3 px-3 text-xs">
+                                    <div class="font-bold text-[#141513]">{{ $container->qualiplast_tier }}</div>
+                                    <div class="text-[11px] text-[#7A7D78]">{{ number_format($container->capacity_liters, 0) }} Liters</div>
                                 </td>
-                                <td class="py-3 pr-4">
-                                    <form method="POST" action="{{ route('admin.containers.update', $container) }}" class="flex flex-wrap items-center gap-2">
-                                        @csrf
-                                        @method('PUT')
-                                        <select name="assigned_vendor_id" class="px-3 py-1.5 rounded-full bg-[#F5F5F3] text-xs">
-                                            <option value="">Unassigned</option>
-                                            @foreach($vendors as $v)
-                                                <option value="{{ $v->id }}" @selected($container->assigned_vendor_id === $v->id)>
-                                                    {{ $v->vendor_code }} — {{ $v->name }}
-                                                </option>
-                                            @endforeach
-                                        </select>
-                                        <select name="status" class="px-3 py-1.5 rounded-full bg-[#F5F5F3] text-xs">
-                                            @foreach(\App\Models\Container::STATUSES as $st)
-                                                <option value="{{ $st }}" @selected($container->status === $st)>{{ ucfirst($st) }}</option>
-                                            @endforeach
-                                        </select>
-                                        <button type="submit" class="px-3 py-1.5 rounded-full bg-[#1A1C19] text-white text-[11px] font-semibold">Save</button>
-                                    </form>
+                                <td class="py-3 px-3 text-xs">
+                                    @if($container->assignedVendor)
+                                        <div class="font-semibold text-[#141513]">{{ $container->assignedVendor->name }}</div>
+                                        <div class="text-[11px] text-[#7A7D78]">
+                                            {{ $container->assignedVendor->vendor_code }}
+                                            @if($container->assignedVendor->area_zone)
+                                                &bull; {{ $container->assignedVendor->area_zone }}
+                                            @endif
+                                        </div>
+                                    @else
+                                        <x-admin.badge tone="neutral">Depot Stock (Unassigned)</x-admin.badge>
+                                    @endif
                                 </td>
-                                <td class="py-3 pr-4 text-xs text-[#7A7D78]">
+                                <td class="py-3 px-3">
+                                    @if($container->status === 'active')
+                                        <x-admin.badge tone="volt" :dot="true">Active</x-admin.badge>
+                                    @elseif($container->status === 'damaged')
+                                        <x-admin.badge tone="amber">Damaged</x-admin.badge>
+                                    @else
+                                        <x-admin.badge tone="red">Retired</x-admin.badge>
+                                    @endif
+                                </td>
+                                <td class="py-3 px-3 text-xs text-[#7A7D78]">
                                     {{ $container->last_scanned_at ? $container->last_scanned_at->format('d M Y, H:i') : 'Never' }}
                                 </td>
-                                <td class="py-3">
-                                    <a href="{{ route('admin.containers.print-qr', ['ids' => $container->id]) }}" target="_blank"
-                                       class="text-xs font-semibold underline">Print</a>
+                                <td class="py-3 px-3 whitespace-nowrap text-right">
+                                    <div class="inline-flex items-center gap-2 text-xs font-bold">
+                                        <a href="{{ route('admin.containers.edit', $container) }}"
+                                           class="px-3 py-1.5 rounded-full bg-[#1A1C19] text-white hover:bg-[#B6F500] hover:text-[#141513] transition">
+                                            Edit
+                                        </a>
+                                        <a href="{{ route('admin.containers.print-qr', ['ids' => $container->id]) }}" target="_blank"
+                                           class="px-3 py-1.5 rounded-full bg-[#F5F5F3] text-[#141513] hover:bg-[#E6E7E3] transition">
+                                            Print QR
+                                        </a>
+                                    </div>
                                 </td>
                             </tr>
                         @endforeach
@@ -183,5 +176,5 @@
             </div>
             <div class="mt-4">{{ $containers->links() }}</div>
         @endif
-    </div>
+    </x-admin.panel>
 @endsection

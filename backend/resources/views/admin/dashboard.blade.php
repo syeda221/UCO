@@ -355,7 +355,7 @@
                                     <div class="min-w-0">
                                         <div class="text-sm font-bold text-[#141513] truncate">{{ $col->name }}</div>
                                         <div class="text-xs text-[#7A7D78] truncate">
-                                            {{ $col->collection_events_count }} pickups &bull;
+                                            {{ $col->assigned_area ? $col->assigned_area . ' • ' : '' }}{{ $col->collection_events_count }} pickups &bull;
                                             {{ $col->last_synced_at ? 'Synced ' . $col->last_synced_at->diffForHumans() : 'Never synced' }}
                                         </div>
                                     </div>
@@ -425,10 +425,13 @@
                                         @if($evt->gps_mismatch_flag)
                                             <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">GPS 200m+</span>
                                         @endif
+                                        @if($evt->volume_above_expected_flag)
+                                            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Over Expected</span>
+                                        @endif
                                         @if($evt->scan_method === 'manual_fallback')
                                             <span class="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-[11px] font-bold">QR Fallback</span>
                                         @endif
-                                        @if(!$evt->gps_mismatch_flag && $evt->scan_method === 'qr_scan')
+                                        @if(!$evt->gps_mismatch_flag && !$evt->volume_above_expected_flag && $evt->scan_method === 'qr_scan')
                                             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#B6F500]/45 text-[#141513] text-[11px] font-bold">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-[#141513]"></span>
                                                 OK

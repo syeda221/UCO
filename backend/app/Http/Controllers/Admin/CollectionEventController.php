@@ -56,6 +56,7 @@ class CollectionEventController extends Controller
                 'gps_mismatch' => $query->where('gps_mismatch_flag', true),
                 'manual_fallback' => $query->where('scan_method', 'manual_fallback'),
                 'container_mismatch' => $query->where('container_mismatch_flag', true),
+                'above_expected' => $query->where('volume_above_expected_flag', true),
                 'mock_gps' => $query->where('gps_is_mocked', true),
                 default => null,
             };
@@ -69,12 +70,29 @@ class CollectionEventController extends Controller
             $query->whereDate('collected_at', '<=', $dateTo);
         }
 
+        $effectiveBase = (clone $query)->whereDoesntHave('supersededBy');
+        $effectiveLiters = (float) (clone $effectiveBase)->sum('volume_liters');
+
+        $summary = [
+            'effective_count' => (clone $effectiveBase)->count(),
+            'total_liters' => $effectiveLiters,
+            'total_kg' => round($effectiveLiters * CollectionEvent::UCO_DENSITY_KG_PER_LITER, 1),
+            'total_payout' => (float) (clone $effectiveBase)->sum('payment_amount'),
+            'flagged_count' => (clone $effectiveBase)->where(function ($q) {
+                $q->where('gps_mismatch_flag', true)
+                    ->orWhere('scan_method', 'manual_fallback')
+                    ->orWhere('container_mismatch_flag', true)
+                    ->orWhere('volume_above_expected_flag', true)
+                    ->orWhere('gps_is_mocked', true);
+            })->count(),
+        ];
+
         $events = $query->orderByDesc('collected_at')->paginate(20)->withQueryString();
 
         $vendors = Vendor::orderBy('name')->get(['id', 'vendor_code', 'name']);
         $collectors = User::where('role', User::ROLE_COLLECTOR)->orderBy('name')->get(['id', 'name']);
 
-        return view('admin.events.index', compact('events', 'vendors', 'collectors'));
+        return view('admin.events.index', compact('events', 'vendors', 'collectors', 'summary'));
     }
 
     public function show(CollectionEvent $event): View
@@ -107,11 +125,15 @@ class CollectionEventController extends Controller
             'payment_amount' => ['required', 'numeric', 'min:0', 'max:1000000'],
             'payment_method' => ['required', Rule::in(CollectionEvent::PAYMENT_METHODS)],
             'payment_reference' => ['nullable', 'string', 'max:100'],
+            'collector_pay' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'fuel_trip_cost' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'trip_distance_km' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'correction_reason' => ['required', 'string', 'min:10', 'max:1000'],
         ]);
 
         $newEvent = DB::transaction(function () use ($event, $validated, $request) {
             $now = now();
+            $volumeLiters = round((float) $validated['volume_liters'], 2);
 
             $replacement = CollectionEvent::create([
                 'client_event_uuid' => (string) Str::uuid(),
@@ -121,6 +143,7 @@ class CollectionEventController extends Controller
                 'scan_method' => $event->scan_method,
                 'fallback_reason' => $event->fallback_reason,
                 'container_mismatch_flag' => $event->container_mismatch_flag,
+                'volume_above_expected_flag' => $event->volume_above_expected_flag,
                 'collected_at' => $event->collected_at,
                 'synced_at' => $now,
                 'gps_lat' => $event->gps_lat,
@@ -129,13 +152,18 @@ class CollectionEventController extends Controller
                 'gps_is_mocked' => $event->gps_is_mocked,
                 'gps_distance_meters' => $event->gps_distance_meters,
                 'gps_mismatch_flag' => $event->gps_mismatch_flag,
-                'volume_liters' => $validated['volume_liters'],
+                'volume_liters' => $volumeLiters,
+                'volume_kg' => round($volumeLiters * CollectionEvent::UCO_DENSITY_KG_PER_LITER, 2),
                 'field_ffa_percent' => $validated['field_ffa_percent'] ?? null,
                 'field_miu_percent' => $validated['field_miu_percent'] ?? null,
                 'field_device_type' => $event->field_device_type,
                 'payment_amount' => $validated['payment_amount'],
                 'payment_method' => $validated['payment_method'],
                 'payment_reference' => $validated['payment_reference'] ?? null,
+                'collector_pay' => $validated['collector_pay'] ?? $event->collector_pay,
+                'fuel_trip_cost' => $validated['fuel_trip_cost'] ?? $event->fuel_trip_cost,
+                'trip_distance_km' => $validated['trip_distance_km'] ?? $event->trip_distance_km,
+                'receipt_channel' => $event->receipt_channel,
                 'supersedes_event_id' => $event->id,
                 'correction_reason' => $validated['correction_reason'],
                 'created_by_admin_id' => $request->user()->id,

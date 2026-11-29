@@ -11,7 +11,7 @@ class CollectionPhoto extends Model
 {
     use HasFactory;
 
-    public const PHOTO_TYPES = ['pickup_evidence', 'ffa_reading'];
+    public const PHOTO_TYPES = ['pickup_evidence', 'ffa_reading', 'weighbridge_ticket'];
 
     public $timestamps = false;
 

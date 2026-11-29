@@ -16,6 +16,8 @@ class CollectionEvent extends Model
     public const SCAN_METHODS = ['qr_scan', 'manual_fallback'];
     public const DEVICE_TYPES = ['colorimetric_kit', 'testo', 'ebro'];
     public const PAYMENT_METHODS = ['cash', 'momo', 'bank', 'credit'];
+    public const RECEIPT_CHANNELS = ['none', 'sms', 'whatsapp', 'digital'];
+    public const UCO_DENSITY_KG_PER_LITER = 0.92;
 
     public $timestamps = false;
 
@@ -27,6 +29,7 @@ class CollectionEvent extends Model
         'scan_method',
         'fallback_reason',
         'container_mismatch_flag',
+        'volume_above_expected_flag',
         'collected_at',
         'synced_at',
         'gps_lat',
@@ -36,12 +39,17 @@ class CollectionEvent extends Model
         'gps_distance_meters',
         'gps_mismatch_flag',
         'volume_liters',
+        'volume_kg',
         'field_ffa_percent',
         'field_miu_percent',
         'field_device_type',
         'payment_amount',
         'payment_method',
         'payment_reference',
+        'collector_pay',
+        'fuel_trip_cost',
+        'trip_distance_km',
+        'receipt_channel',
         'supersedes_event_id',
         'correction_reason',
         'created_by_admin_id',
@@ -52,6 +60,7 @@ class CollectionEvent extends Model
     {
         return [
             'container_mismatch_flag' => 'boolean',
+            'volume_above_expected_flag' => 'boolean',
             'collected_at' => 'datetime',
             'synced_at' => 'datetime',
             'gps_lat' => 'float',
@@ -61,11 +70,20 @@ class CollectionEvent extends Model
             'gps_distance_meters' => 'float',
             'gps_mismatch_flag' => 'boolean',
             'volume_liters' => 'float',
+            'volume_kg' => 'float',
             'field_ffa_percent' => 'float',
             'field_miu_percent' => 'float',
             'payment_amount' => 'float',
+            'collector_pay' => 'float',
+            'fuel_trip_cost' => 'float',
+            'trip_distance_km' => 'float',
             'created_at' => 'datetime',
         ];
+    }
+
+    public function computedKg(): float
+    {
+        return (float) ($this->volume_kg ?? round($this->volume_liters * self::UCO_DENSITY_KG_PER_LITER, 2));
     }
 
     protected static function booted(): void

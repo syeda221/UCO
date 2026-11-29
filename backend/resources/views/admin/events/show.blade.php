@@ -4,8 +4,8 @@
 @section('heading', 'Collection Event #' . $event->id)
 
 @section('header_actions')
-    <a href="{{ route('admin.events.index') }}" class="px-4 py-2 rounded-full bg-white border border-[#E6E7E3] text-xs font-semibold">
-        &larr; Back to Ledger
+    <a href="{{ route('admin.events.index') }}" class="px-4 py-2 rounded-full bg-white border border-[#E6E7E3] text-xs font-semibold hover:bg-[#F5F5F3] transition">
+        &larr; Back to Events
     </a>
 @endsection
 
@@ -31,21 +31,25 @@
             @endif
 
             <!-- Core Custody Summary -->
-            <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3]">
+            <x-admin.panel>
                 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
                     <div>
                         <div class="font-mono text-xs text-[#7A7D78]">UUID: {{ $event->client_event_uuid }}</div>
                         <h2 class="font-display font-bold text-lg mt-0.5">{{ $event->vendor?->name }} ({{ $event->vendor?->vendor_code }})</h2>
                     </div>
-                    <span class="px-3 py-1 rounded-full bg-[#F5F5F3] text-xs font-semibold">
-                        Immutable • Edits &amp; Deletes Disabled
-                    </span>
+                    <div class="flex flex-wrap gap-2">
+                        @if($event->volume_above_expected_flag)
+                            <x-admin.badge tone="amber">Above Expected Monthly Volume</x-admin.badge>
+                        @endif
+                        <x-admin.badge tone="neutral">Immutable • Append-Only</x-admin.badge>
+                    </div>
                 </div>
 
                 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div class="p-4 rounded-2xl bg-[#F5F5F3]">
-                        <div class="text-xs text-[#7A7D78]">Volume</div>
-                        <div class="font-display font-bold text-xl mt-1">{{ number_format($event->volume_liters, 2) }} L</div>
+                    <div class="p-4 rounded-2xl bg-[#B6F500] text-[#141513]">
+                        <div class="text-xs font-bold text-[#141513]/75">Volume &amp; Weight</div>
+                        <div class="font-display font-extrabold text-xl mt-1">{{ number_format($event->volume_liters, 2) }} L</div>
+                        <div class="text-[11px] font-bold">~{{ number_format($event->computedKg(), 2) }} kg</div>
                     </div>
                     <div class="p-4 rounded-2xl bg-[#F5F5F3]">
                         <div class="text-xs text-[#7A7D78]">Field FFA / MIU</div>
@@ -61,8 +65,8 @@
                         <div class="font-semibold text-sm mt-1 capitalize">{{ str_replace('_', ' ', $event->field_device_type) }}</div>
                     </div>
                     <div class="p-4 rounded-2xl bg-[#F5F5F3]">
-                        <div class="text-xs text-[#7A7D78]">Payment</div>
-                        <div class="font-semibold text-sm mt-1">GHS {{ number_format($event->payment_amount, 2) }}</div>
+                        <div class="text-xs text-[#7A7D78]">Vendor Payment</div>
+                        <div class="font-semibold text-sm mt-1">{{ number_format($event->payment_amount, 2) }}</div>
                         <div class="text-[11px] text-[#7A7D78] uppercase">{{ $event->payment_method }} {{ $event->payment_reference ? '• ' . $event->payment_reference : '' }}</div>
                     </div>
                 </div>
@@ -71,6 +75,9 @@
                     <div>
                         <span class="text-[#7A7D78]">Collector:</span>
                         <span class="font-semibold">{{ $event->collector?->name }}</span>
+                        @if($event->collector?->assigned_area)
+                            <span class="text-[#7A7D78]">({{ $event->collector->assigned_area }})</span>
+                        @endif
                     </div>
                     <div>
                         <span class="text-[#7A7D78]">Container QR:</span>
@@ -85,8 +92,20 @@
                         <span class="text-[#7A7D78]">Synced At (Server):</span>
                         <span class="font-semibold">{{ $event->synced_at?->format('d M Y, H:i:s') }}</span>
                     </div>
+                    <div>
+                        <span class="text-[#7A7D78]">Trip Cost Inputs:</span>
+                        <span class="font-semibold">
+                            {{ $event->trip_distance_km !== null ? $event->trip_distance_km . ' km' : 'Distance N/A' }}
+                            &bull; Fuel: {{ $event->fuel_trip_cost !== null ? number_format($event->fuel_trip_cost, 2) : '0.00' }}
+                            &bull; Collector Pay: {{ $event->collector_pay !== null ? number_format($event->collector_pay, 2) : '0.00' }}
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-[#7A7D78]">Vendor Receipt Channel:</span>
+                        <span class="font-semibold uppercase">{{ $event->receipt_channel ?: 'Pending / Not logged' }}</span>
+                    </div>
                 </div>
-            </div>
+            </x-admin.panel>
 
             <!-- GPS Comparison Card -->
             <div class="bg-[#1A1C19] text-white rounded-[24px] p-6">
@@ -126,7 +145,7 @@
             </div>
 
             <!-- Photo Evidence -->
-            <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3]">
+            <x-admin.panel>
                 <h3 class="font-display font-bold text-base mb-4">Photo Evidence ({{ $event->photos->count() }})</h3>
                 @if($event->photos->isEmpty())
                     <p class="text-xs text-[#7A7D78]">No photos uploaded for this event yet.</p>
@@ -144,12 +163,12 @@
                         @endforeach
                     </div>
                 @endif
-            </div>
+            </x-admin.panel>
         </div>
 
         <!-- Right Column: Append-Only Correction Form -->
         <div>
-            <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] sticky top-6">
+            <x-admin.panel class="sticky top-6">
                 <h3 class="font-display font-bold text-base">Log Append-Only Correction</h3>
                 <p class="text-xs text-[#7A7D78] mt-1 mb-4">
                     Original record #{{ $event->id }} cannot be edited or deleted. Submitting creates a new linked correction record.
@@ -181,7 +200,7 @@
                         </div>
                         <div class="grid grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Payment (GHS) *</label>
+                                <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Vendor Payment *</label>
                                 <input type="number" step="0.01" name="payment_amount" value="{{ old('payment_amount', $event->payment_amount) }}" required
                                        class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
                             </div>
@@ -192,6 +211,23 @@
                                         <option value="{{ $pm }}" @selected($event->payment_method === $pm)>{{ strtoupper($pm) }}</option>
                                     @endforeach
                                 </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Dist (km)</label>
+                                <input type="number" step="0.1" name="trip_distance_km" value="{{ old('trip_distance_km', $event->trip_distance_km) }}"
+                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Fuel Cost</label>
+                                <input type="number" step="0.01" name="fuel_trip_cost" value="{{ old('fuel_trip_cost', $event->fuel_trip_cost) }}"
+                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Col. Pay</label>
+                                <input type="number" step="0.01" name="collector_pay" value="{{ old('collector_pay', $event->collector_pay) }}"
+                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] text-xs">
                             </div>
                         </div>
                         <div>
@@ -205,12 +241,12 @@
                                       placeholder="Explain why this correction is required (min 10 chars)..."
                                       class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">{{ old('correction_reason') }}</textarea>
                         </div>
-                        <button type="submit" class="w-full py-2.5 rounded-full bg-[#1A1C19] text-white text-xs font-semibold">
+                        <button type="submit" class="w-full py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
                             Append Correction Record
                         </button>
                     </form>
                 @endif
-            </div>
+            </x-admin.panel>
         </div>
     </div>
 @endsection

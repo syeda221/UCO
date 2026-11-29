@@ -51,6 +51,13 @@ class MasterDataController extends Controller
 
         return response()->json([
             'server_time' => now()->utc()->toIso8601String(),
+            'collector_profile' => [
+                'id' => $collector->id,
+                'name' => $collector->name,
+                'collector_id_number' => $collector->collector_id_number,
+                'assigned_area' => $collector->assigned_area,
+                'vehicle_details' => $collector->vehicle_details,
+            ],
             'vendors' => $vendors,
             'containers' => $containers,
         ]);
