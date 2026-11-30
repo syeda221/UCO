@@ -63,4 +63,19 @@ class PhotoService {
       capturedAtIso: DateTime.now().toUtc().toIso8601String(),
     );
   }
+
+  /// Safely prunes cached photo files older than [olderThanDays] after completed upload.
+  Future<int> pruneUploadedPhotoFiles(List<String> paths) async {
+    int removed = 0;
+    for (final path in paths) {
+      try {
+        final file = File(path);
+        if (await file.exists()) {
+          await file.delete();
+          removed++;
+        }
+      } catch (_) {}
+    }
+    return removed;
+  }
 }

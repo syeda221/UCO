@@ -15,8 +15,27 @@ class MasterDataController extends Controller
         $collector = $request->user();
         $collector->update(['last_synced_at' => now()]);
 
-        $vendors = Vendor::query()
+        $collectorArea = trim((string) ($collector->assigned_area ?? ''));
+        $hasDirectAssignments = Vendor::query()
             ->where('is_active', true)
+            ->where('assigned_collector_id', $collector->id)
+            ->exists();
+
+        $vendorQuery = Vendor::query()->where('is_active', true);
+
+        // Client rule: assigned vendors per collector + any active vendor in collector's route area.
+        // Fallback to all active vendors only when collector has neither an area nor direct assignments.
+        if ($collectorArea !== '' || $hasDirectAssignments) {
+            $vendorQuery->where(function ($q) use ($collector, $collectorArea) {
+                $q->where('assigned_collector_id', $collector->id);
+                if ($collectorArea !== '') {
+                    $q->orWhereRaw("LOWER(TRIM(COALESCE(area_zone, ''))) = ?", [mb_strtolower($collectorArea)]);
+                }
+            });
+        }
+
+        $vendors = $vendorQuery
+            ->orderByRaw('CASE WHEN assigned_collector_id = ? THEN 0 ELSE 1 END', [$collector->id])
             ->orderBy('name')
             ->get([
                 'id',
@@ -25,6 +44,7 @@ class MasterDataController extends Controller
                 'tier',
                 'address',
                 'area_zone',
+                'assigned_collector_id',
                 'gps_lat',
                 'gps_lng',
                 'mou_status',

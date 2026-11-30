@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Container;
+use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
 use App\Services\AuditService;
@@ -23,7 +24,10 @@ class VendorController extends Controller
     public function index(Request $request): View
     {
         $query = Vendor::query()
-            ->with(['containers:id,assigned_vendor_id,qualiplast_tier,capacity_liters,status'])
+            ->with([
+                'containers:id,assigned_vendor_id,qualiplast_tier,capacity_liters,status',
+                'assignedCollector:id,name,assigned_area',
+            ])
             ->withCount(['containers', 'documents']);
 
         if ($search = trim((string) $request->input('search'))) {
@@ -99,6 +103,7 @@ class VendorController extends Controller
                 'has_animal_origin' => false,
                 'is_active' => true,
             ]),
+            'collectors' => User::where('role', User::ROLE_COLLECTOR)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'assigned_area']),
             'isEdit' => false,
             'profileStats' => null,
             'recentEvents' => collect(),
@@ -143,6 +148,7 @@ class VendorController extends Controller
                 'vendor_code' => $vendor->vendor_code,
                 'tier' => $vendor->tier,
                 'area_zone' => $vendor->area_zone,
+                'assigned_collector_id' => $vendor->assigned_collector_id,
                 'has_animal_origin' => $vendor->has_animal_origin,
                 'produces_10_plus_tonnes_monthly' => $vendor->produces_10_plus_tonnes_monthly,
                 'iscc_declaration_status' => $vendor->iscc_declaration_status,
@@ -161,14 +167,14 @@ class VendorController extends Controller
         $effectiveEventsQuery = $vendor->collectionEvents()->whereDoesntHave('supersededBy');
         $totalLiters = (float) (clone $effectiveEventsQuery)->sum('volume_liters');
         $monthLiters = (float) (clone $effectiveEventsQuery)
-            ->whereBetween('collected_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->whereBetween('collected_at', [now('UTC')->startOfMonth(), now('UTC')->endOfMonth()])
             ->sum('volume_liters');
         $pickupsCount = (clone $effectiveEventsQuery)->count();
         $avgFfa = (clone $effectiveEventsQuery)->whereNotNull('field_ffa_percent')->avg('field_ffa_percent');
         $avgMiu = (clone $effectiveEventsQuery)->whereNotNull('field_miu_percent')->avg('field_miu_percent');
 
         $expectedLiters = $vendor->estimatedExpectedMonthlyLiters();
-        $exceedsExpected = $expectedLiters !== null && $monthLiters > ($expectedLiters * 1.1);
+        $exceedsExpected = $expectedLiters !== null && $monthLiters > $expectedLiters;
 
         $recentEvents = (clone $effectiveEventsQuery)
             ->with(['collector:id,name', 'container:id,qr_code'])
@@ -178,6 +184,7 @@ class VendorController extends Controller
 
         return view('admin.vendors.form', [
             'vendor' => $vendor,
+            'collectors' => User::where('role', User::ROLE_COLLECTOR)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'assigned_area']),
             'isEdit' => true,
             'profileStats' => [
                 'total_liters' => $totalLiters,
@@ -229,6 +236,7 @@ class VendorController extends Controller
             metadata: [
                 'vendor_code' => $vendor->vendor_code,
                 'area_zone' => $vendor->area_zone,
+                'assigned_collector_id' => $vendor->assigned_collector_id,
                 'has_animal_origin' => $vendor->has_animal_origin,
                 'produces_10_plus_tonnes_monthly' => $vendor->produces_10_plus_tonnes_monthly,
                 'iscc_declaration_status' => $vendor->iscc_declaration_status,
@@ -331,17 +339,6 @@ class VendorController extends Controller
         );
     }
 
-    public function downloadDoc(Vendor $vendor, int $index): StreamedResponse
-    {
-        $docs = $vendor->onboarding_docs_json ?? [];
-        abort_unless(isset($docs[$index]), 404);
-
-        $doc = $docs[$index];
-        abort_unless(Storage::disk('local')->exists($doc['path']), 404);
-
-        return Storage::disk('local')->download($doc['path'], $doc['name']);
-    }
-
     private function validateVendor(Request $request, ?Vendor $vendor = null): array
     {
         return $request->validate([
@@ -356,6 +353,7 @@ class VendorController extends Controller
             'tier' => ['required', Rule::in(Vendor::TIERS)],
             'address' => ['nullable', 'string', 'max:255'],
             'area_zone' => ['nullable', 'string', 'max:120'],
+            'assigned_collector_id' => ['nullable', Rule::exists('users', 'id')->where('role', User::ROLE_COLLECTOR)],
             'gps_lat' => ['required', 'numeric', 'between:-90,90'],
             'gps_lng' => ['required', 'numeric', 'between:-180,180'],
             'mou_status' => ['required', Rule::in(Vendor::MOU_STATUSES)],

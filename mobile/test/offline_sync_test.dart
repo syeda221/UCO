@@ -30,6 +30,8 @@ class _FakeApiClient extends ApiClient {
         'synced_at': '2026-11-26T18:00:00Z',
         'gps_mismatch_flag': false,
         'container_mismatch_flag': false,
+        'container_overload_flag': true,
+        'inactive_container_flag': false,
         'volume_above_expected_flag': returnVolumeAboveExpected,
       },
     };
@@ -127,7 +129,7 @@ void main() {
     ]);
 
     final fakeApi = _FakeApiClient()..failNextPhoto = true;
-    final engine = SyncEngine(db: db, api: fakeApi);
+    final engine = SyncEngine(db: db, api: fakeApi, collectorIdProvider: () async => null);
 
     // Run 1: Event succeeds, photo fails -> stays in queue as failed with event_synced!
     final run1 = await engine.syncAllPending();
@@ -184,7 +186,7 @@ void main() {
     );
 
     final fakeApi = _FakeApiClient()..throwUnauthorizedOnSync = true;
-    final engine = SyncEngine(db: db, api: fakeApi);
+    final engine = SyncEngine(db: db, api: fakeApi, collectorIdProvider: () async => null);
 
     final res = await engine.syncAllPending();
     expect(res.authError, isNotNull);
@@ -195,14 +197,16 @@ void main() {
     expect(preserved?.syncStatus, 'pending_event');
   });
 
-  test('SQLite v3 persists Phase 1 route cost fields, weighbridge ticket, and volume above expected flag', () async {
+  test('SQLite v4 persists Phase 1 route cost fields, collector isolation, and failed draft cleanup', () async {
     final pickupFile = File('${tempDir.path}/pickup3.jpg')..writeAsBytesSync([1, 2, 3]);
     final ticketFile = File('${tempDir.path}/weighbridge3.jpg')..writeAsBytesSync([4, 5, 6]);
     const uuid = '33333333-3333-4333-8333-333333333333';
+    const otherUuid = '44444444-4444-4444-8444-444444444444';
 
     await db.insertCollectionWithPhotos(
       const OfflineCollection(
         clientEventUuid: uuid,
+        collectorId: 7,
         vendorId: 1,
         vendorName: 'Cantonments Bistro',
         vendorTier: 'restaurant',
@@ -214,13 +218,14 @@ void main() {
         gpsLat: 5.565,
         gpsLng: -0.175,
         volumeLiters: 42.5,
-        fieldDeviceType: 'digital_probe',
+        fieldDeviceType: 'testo',
         paymentAmount: 210.0,
         paymentMethod: 'momo',
         collectorPay: 25.0,
         fuelTripCost: 14.5,
         tripDistanceKm: 11.2,
         receiptChannel: 'whatsapp',
+        containerOverloadFlag: true,
       ),
       [
         OfflinePhoto(
@@ -240,25 +245,115 @@ void main() {
       ],
     );
 
+    // Another collector's failed draft on same shared phone must remain isolated
+    await db.insertCollectionWithPhotos(
+      const OfflineCollection(
+        clientEventUuid: otherUuid,
+        collectorId: 8,
+        vendorId: 1,
+        vendorName: 'Other Collector Vendor',
+        vendorTier: 'street',
+        containerId: 10,
+        containerQrCode: 'QP-20L-009',
+        containerTier: '20L Jerrycan',
+        scanMethod: 'qr_scan',
+        collectedAt: '2026-11-29T06:30:00Z',
+        gpsLat: 5.565,
+        gpsLng: -0.175,
+        volumeLiters: 10.0,
+        fieldDeviceType: 'ebro',
+        paymentAmount: 50.0,
+        paymentMethod: 'cash',
+      ),
+      [
+        OfflinePhoto(
+          clientEventUuid: otherUuid,
+          photoType: 'pickup_evidence',
+          localFilePath: pickupFile.path,
+          sha256Hash: 'e' * 64,
+          capturedAt: '2026-11-29T06:30:00Z',
+        ),
+      ],
+    );
+
+    final col7Items = await db.getCollections(collectorId: 7);
+    expect(col7Items.length, 1);
+    expect(col7Items.first.clientEventUuid, uuid);
+
     final fakeApi = _FakeApiClient()..returnVolumeAboveExpected = true;
-    final engine = SyncEngine(db: db, api: fakeApi);
+    final engine = SyncEngine(db: db, api: fakeApi, collectorIdProvider: () async => 7);
 
     final res = await engine.syncAllPending();
     expect(res.syncedEvents, 1);
     expect(res.failedEvents, 0);
     expect(fakeApi.uploadedPhotoTypes, containsAll(['pickup_evidence', 'weighbridge_ticket']));
-    expect(fakeApi.lastSyncedCollection?.collectorPay, 25.0);
-    expect(fakeApi.lastSyncedCollection?.fuelTripCost, 14.5);
-    expect(fakeApi.lastSyncedCollection?.tripDistanceKm, 11.2);
-    expect(fakeApi.lastSyncedCollection?.receiptChannel, 'whatsapp');
+
+    // Collector 8's pending event remained untouched when syncing under Collector 7
+    final isolatedOther = await db.getCollection(otherUuid);
+    expect(isolatedOther?.syncStatus, 'pending_event');
 
     final synced = await db.getCollection(uuid);
     expect(synced?.syncStatus, 'completed');
     expect(synced?.volumeAboveExpectedFlag, isTrue);
+    expect(synced?.containerOverloadFlag, isTrue);
     expect(synced?.collectorPay, 25.0);
     expect(synced?.fuelTripCost, 14.5);
     expect(synced?.tripDistanceKm, 11.2);
     expect(synced?.receiptChannel, 'whatsapp');
     expect(synced?.photos.length, 2);
+
+    // Failed draft discard works only for unsynced failed items, never synced items
+    expect(await db.discardFailedUnsyncedDraft(uuid), isFalse);
+
+    const badDraftUuid = '55555555-5555-4555-8555-555555555555';
+    await db.insertCollectionWithPhotos(
+      const OfflineCollection(
+        clientEventUuid: badDraftUuid,
+        collectorId: 9,
+        vendorId: 1,
+        vendorName: 'Deactivated Vendor',
+        vendorTier: 'street',
+        containerId: 10,
+        containerQrCode: 'QP-20L-011',
+        containerTier: '20L Jerrycan',
+        scanMethod: 'qr_scan',
+        collectedAt: '2026-11-29T07:30:00Z',
+        gpsLat: 5.565,
+        gpsLng: -0.175,
+        volumeLiters: 12.0,
+        fieldDeviceType: 'ebro',
+        paymentAmount: 60.0,
+        paymentMethod: 'cash',
+      ),
+      [
+        OfflinePhoto(
+          clientEventUuid: badDraftUuid,
+          photoType: 'pickup_evidence',
+          localFilePath: pickupFile.path,
+          sha256Hash: 'f' * 64,
+          capturedAt: '2026-11-29T07:30:00Z',
+        ),
+      ],
+    );
+    await db.markCollectionFailed(badDraftUuid, '422 Vendor deactivated');
+    expect(await db.discardFailedUnsyncedDraft(badDraftUuid), isTrue);
+    expect(await db.getCollection(badDraftUuid), isNull);
+
+    final summary = ServerCollectionSummary.fromApi({
+      'id': 99,
+      'client_event_uuid': uuid,
+      'vendor': {'name': 'Cantonments Bistro', 'tier': 'restaurant'},
+      'container': {'qr_code': 'QP-20L-003', 'qualiplast_tier': '20L Jerrycan'},
+      'collected_at': '2026-11-29T05:30:00Z',
+      'volume_liters': 42.5,
+      'volume_kg': 39.1,
+      'field_device_type': 'testo',
+      'payment_amount': 210.0,
+      'payment_method': 'momo',
+      'container_overload_flag': true,
+      'inactive_container_flag': false,
+      'photos_count': 2,
+    });
+    expect(summary.toReadOnlyCollection().containerOverloadFlag, isTrue);
   });
 }

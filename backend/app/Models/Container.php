@@ -48,4 +48,11 @@ class Container extends Model
     {
         return $this->hasMany(CollectionEvent::class, 'container_id');
     }
+
+    public function assignments(): HasMany
+    {
+        return $this->hasMany(ContainerAssignment::class, 'container_id')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+    }
 }

@@ -45,6 +45,7 @@ class CollectionSyncController extends Controller
             'fuel_trip_cost' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'trip_distance_km' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'receipt_channel' => ['nullable', Rule::in(CollectionEvent::RECEIPT_CHANNELS)],
+            'receipt_sent_at' => ['nullable', 'date'],
         ]);
 
         $result = $this->syncService->syncEvent($request->user(), $validated, $request->ip());
@@ -59,8 +60,10 @@ class CollectionSyncController extends Controller
                 'volume_liters' => $event->volume_liters,
                 'volume_kg' => $event->computedKg(),
                 'gps_distance_meters' => $event->gps_distance_meters,
-                'gps_mismatch_flag' => $event->gps_mismatch_flag,
-                'container_mismatch_flag' => $event->container_mismatch_flag,
+                'gps_mismatch_flag' => (bool) $event->gps_mismatch_flag,
+                'container_mismatch_flag' => (bool) $event->container_mismatch_flag,
+                'container_overload_flag' => (bool) $event->container_overload_flag,
+                'inactive_container_flag' => (bool) $event->inactive_container_flag,
                 'volume_above_expected_flag' => (bool) $event->volume_above_expected_flag,
                 'photos_count' => $event->photos->count(),
             ],
@@ -202,6 +205,8 @@ class CollectionSyncController extends Controller
                     'receipt_channel' => $event->receipt_channel,
                     'gps_mismatch_flag' => (bool) $event->gps_mismatch_flag,
                     'container_mismatch_flag' => (bool) $event->container_mismatch_flag,
+                    'container_overload_flag' => (bool) $event->container_overload_flag,
+                    'inactive_container_flag' => (bool) $event->inactive_container_flag,
                     'volume_above_expected_flag' => (bool) $event->volume_above_expected_flag,
                     'photos_count' => $event->photos->count(),
                 ];

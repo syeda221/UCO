@@ -165,12 +165,19 @@
                                         </span>
                                         <div class="min-w-0">
                                             <div class="font-bold text-[#141513]">{{ $vendor->name }}</div>
-                                            @if($vendor->area_zone)
-                                                <span class="inline-flex items-center gap-1 whitespace-nowrap mt-0.5 px-2 py-0.5 rounded-full bg-[#F5F5F3] text-[11px] font-semibold text-[#141513]">
-                                                    <svg class="w-3 h-3 text-[#5D5F5B] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                                                    <span>{{ $vendor->area_zone }}</span>
-                                                </span>
-                                            @endif
+                                            <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                                                @if($vendor->area_zone)
+                                                    <span class="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full bg-[#F5F5F3] text-[11px] font-semibold text-[#141513]">
+                                                        <svg class="w-3 h-3 text-[#5D5F5B] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                                                        <span>{{ $vendor->area_zone }}</span>
+                                                    </span>
+                                                @endif
+                                                @if($vendor->assignedCollector)
+                                                    <span class="inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-[10px] font-bold">
+                                                        Col: {{ $vendor->assignedCollector->name }}
+                                                    </span>
+                                                @endif
+                                            </div>
                                             <div class="text-xs text-[#7A7D78] mt-0.5 truncate max-w-[230px]">{{ $vendor->address ?: 'No address' }}</div>
                                         </div>
                                     </div>

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Vendor extends Model
@@ -22,6 +23,7 @@ class Vendor extends Model
         'tier',
         'address',
         'area_zone',
+        'assigned_collector_id',
         'gps_lat',
         'gps_lng',
         'mou_status',
@@ -56,6 +58,11 @@ class Vendor extends Model
             'onboarding_docs_json' => 'array',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function assignedCollector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_collector_id');
     }
 
     public function containers(): HasMany

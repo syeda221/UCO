@@ -12,11 +12,15 @@ import 'qr_scanner_screen.dart';
 
 class NewCollectionScreen extends StatefulWidget {
   final LocalContainer? preScannedContainer;
+  final String? preScanMethod;
+  final String? preFallbackReason;
   final LocalVendor? preSelectedVendor;
 
   const NewCollectionScreen({
     super.key,
     this.preScannedContainer,
+    this.preScanMethod,
+    this.preFallbackReason,
     this.preSelectedVendor,
   });
 
@@ -40,6 +44,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 
   LocalVendor? _selectedVendor;
   LocalContainer? _selectedContainer;
+  int? _collectorId;
   String? _collectorArea;
   String _scanMethod = 'qr_scan';
   String? _fallbackReason;
@@ -64,7 +69,8 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     _selectedVendor = widget.preSelectedVendor;
     if (widget.preScannedContainer != null) {
       _selectedContainer = widget.preScannedContainer;
-      _scanMethod = 'qr_scan';
+      _scanMethod = widget.preScanMethod ?? 'qr_scan';
+      _fallbackReason = widget.preFallbackReason;
       _autoMatchAssignedVendor(widget.preScannedContainer!.assignedVendorId);
     }
     _loadCollectorArea();
@@ -73,7 +79,13 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 
   Future<void> _loadCollectorArea() async {
     final area = await AppConfig.getCollectorArea();
-    if (mounted) setState(() => _collectorArea = area);
+    final id = await AppConfig.getCollectorId();
+    if (mounted) {
+      setState(() {
+        _collectorArea = area;
+        _collectorId = id;
+      });
+    }
   }
 
   Future<void> _autoMatchAssignedVendor(int? assignedVendorId) async {
@@ -290,7 +302,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                         ),
                         title: Text(v.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                         subtitle: Text(
-                          '${v.vendorCode} • ${v.areaZone ?? v.address ?? 'Assigned Route'}',
+                          '${v.vendorCode}${_collectorId != null && v.assignedCollectorId == _collectorId ? ' • Assigned to You' : ''} • ${v.areaZone ?? v.address ?? 'Assigned Route'}',
                           style: const TextStyle(fontSize: 12, color: UcoColors.mutedInk),
                         ),
                         trailing: Container(
@@ -389,9 +401,33 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
       return;
     }
 
+    // Prompt if FFA% is entered without capturing an FFA meter/kit reading photo.
+    if (_ffaCtrl.text.trim().isNotEmpty && _ffaPhoto == null) {
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('FFA Meter Photo Recommended'),
+          content: const Text(
+            'You entered a Field FFA % reading without taking a photo of the FFA kit/meter. Auditors prefer meter photo evidence — capture it now or save anyway?',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Capture FFA Photo')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save Anyway')),
+          ],
+        ),
+      );
+      if (proceed != true) {
+        if (mounted) await _capturePhoto('ffa_reading');
+        return;
+      }
+    }
+
     setState(() => _saving = true);
 
     try {
+      final collectorId = _collectorId ?? await AppConfig.getCollectorId();
+      final containerOverloadFlag = _selectedContainer!.capacityLiters > 0 &&
+          liters > (_selectedContainer!.capacityLiters * 1.1);
       final nowIso = DateTime.now().toUtc().toIso8601String();
       final photos = <OfflinePhoto>[
         if (_pickupPhoto != null)
@@ -422,6 +458,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 
       final collection = OfflineCollection(
         clientEventUuid: _clientEventUuid,
+        collectorId: collectorId,
         vendorId: _selectedVendor!.id,
         vendorName: _selectedVendor!.name,
         vendorTier: _selectedVendor!.tier,
@@ -446,6 +483,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
         fuelTripCost: _fuelCostCtrl.text.trim().isEmpty ? null : double.tryParse(_fuelCostCtrl.text.trim()),
         collectorPay: _collectorPayCtrl.text.trim().isEmpty ? null : double.tryParse(_collectorPayCtrl.text.trim()),
         receiptChannel: _receiptChannel,
+        containerOverloadFlag: containerOverloadFlag,
         photos: photos,
       );
 
@@ -471,6 +509,11 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final parsedLiters = _parsedLiters();
+    final containerOverload = _selectedContainer != null &&
+        parsedLiters != null &&
+        _selectedContainer!.capacityLiters > 0 &&
+        parsedLiters > (_selectedContainer!.capacityLiters * 1.1);
     final containerMismatch = _selectedVendor != null &&
         _selectedContainer != null &&
         _selectedContainer!.assignedVendorId != null &&
@@ -766,6 +809,20 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                     _conversionPreview(),
                     style: const TextStyle(fontSize: 11, color: UcoColors.limeDeep, fontWeight: FontWeight.w600),
                   ),
+                  if (containerOverload) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Warning: ${parsedLiters.toStringAsFixed(1)} L exceeds ${_selectedContainer!.qrCode} capacity (${_selectedContainer!.capacityLiters.toStringAsFixed(0)} L). Saving will flag for admin review.',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   const Text('Testing Device *', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),

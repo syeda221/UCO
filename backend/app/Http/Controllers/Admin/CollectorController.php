@@ -130,6 +130,8 @@ class CollectorController extends Controller
             'flagged_count' => (clone $effectiveEvents)->where(function ($q) {
                 $q->where('gps_mismatch_flag', true)
                     ->orWhere('container_mismatch_flag', true)
+                    ->orWhere('container_overload_flag', true)
+                    ->orWhere('inactive_container_flag', true)
                     ->orWhere('scan_method', 'manual_fallback')
                     ->orWhere('volume_above_expected_flag', true);
             })->count(),

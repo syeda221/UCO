@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\CollectionEvent;
 use App\Models\Container;
+use App\Models\ContainerAssignment;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
@@ -365,7 +367,7 @@ class AdminConsoleTest extends TestCase
 
         $this->actingAs($admin)->post(route('admin.containers.store'), [
             'qr_code' => 'qp-25l-001',
-            'qualiplast_tier' => '25L Heavy Drum',
+            'qualiplast_tier' => '25L Jerrycan',
             'capacity_liters' => 25,
             'assigned_vendor_id' => $vendor->id,
         ])->assertRedirect(route('admin.containers.index'));
@@ -375,9 +377,16 @@ class AdminConsoleTest extends TestCase
         // Duplicate lowercase variant is rejected after normalization
         $this->actingAs($admin)->post(route('admin.containers.store'), [
             'qr_code' => 'qp-25l-001',
-            'qualiplast_tier' => '25L Heavy Drum',
+            'qualiplast_tier' => '25L Jerrycan',
             'capacity_liters' => 25,
         ])->assertSessionHasErrors('qr_code');
+
+        // Arbitrary free-text container tier is rejected
+        $this->actingAs($admin)->post(route('admin.containers.store'), [
+            'qr_code' => 'qp-99l-001',
+            'qualiplast_tier' => '200LL Typo Drum',
+            'capacity_liters' => 200,
+        ])->assertSessionHasErrors('qualiplast_tier');
 
         $this->actingAs($admin)->get(route('admin.containers.edit', $container))->assertStatus(200);
 
@@ -386,7 +395,16 @@ class AdminConsoleTest extends TestCase
             'capacity_liters' => 50,
             'assigned_vendor_id' => '',
             'status' => 'damaged',
+            'assignment_notes' => 'Returned damaged after pickup',
         ])->assertRedirect(route('admin.containers.index'));
+
+        $this->assertEquals(3, ContainerAssignment::where('container_id', $container->id)->count());
+        $this->assertTrue(
+            ContainerAssignment::where('container_id', $container->id)->where('action', 'unassigned')->exists()
+        );
+        $this->assertTrue(
+            ContainerAssignment::where('container_id', $container->id)->where('action', 'status_changed')->exists()
+        );
 
         $freshContainer = $container->fresh();
         $this->assertEquals('50L Drum', $freshContainer->qualiplast_tier);
@@ -481,8 +499,9 @@ class AdminConsoleTest extends TestCase
             'gps_lng' => -0.0166,
             'volume_liters' => 30.0,
             'volume_kg' => 27.60,
+            'container_overload_flag' => true,
             'volume_above_expected_flag' => true,
-            'field_device_type' => 'digital_probe',
+            'field_device_type' => 'testo',
             'payment_amount' => 150.0,
             'payment_method' => 'momo',
             'collector_pay' => 25.0,
@@ -523,5 +542,24 @@ class AdminConsoleTest extends TestCase
         $this->assertEquals(30.0, (float) $correction->collector_pay);
         $this->assertEquals(16.0, (float) $correction->fuel_trip_cost);
         $this->assertEquals(13.0, (float) $correction->trip_distance_km);
+        $this->assertTrue((bool) $correction->container_overload_flag);
+
+        // Receipt dispatch logs append-only audit entry without mutating collection_events
+        $this->actingAs($admin)
+            ->postJson(route('admin.events.receipt-dispatched', $correction), ['channel' => 'whatsapp'])
+            ->assertStatus(200)
+            ->assertJsonPath('ok', true);
+
+        $this->assertTrue(
+            AuditLog::where('action', 'vendor_receipt_dispatched')
+                ->where('entity_id', $correction->id)
+                ->exists()
+        );
+
+        // Admin Audit Logs viewer renders and filters actions
+        $this->actingAs($admin)
+            ->get(route('admin.audit-logs.index', ['action' => 'collection_corrected']))
+            ->assertStatus(200)
+            ->assertSee('COLLECTION CORRECTED');
     }
 }

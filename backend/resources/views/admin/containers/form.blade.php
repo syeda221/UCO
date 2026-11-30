@@ -12,7 +12,7 @@
 
 @section('content')
     @if($isEdit)
-        <div class="max-w-3xl">
+        <div class="max-w-4xl space-y-6">
             <x-admin.panel class="space-y-5">
                 <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[#E6E7E3]">
                     <div class="flex items-center gap-4">
@@ -36,13 +36,19 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Container Type / Tier *</label>
-                            <input type="text" name="qualiplast_tier" value="{{ old('qualiplast_tier', $container->qualiplast_tier) }}" required
-                                   class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Qualiplast Container Tier *</label>
+                            <select name="qualiplast_tier" id="edit_tier" required onchange="syncCapacityFromSelect(this, 'edit')"
+                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                                @foreach(\App\Models\Container::STANDARD_TIERS as $tierLabel => $tierCap)
+                                    <option value="{{ $tierLabel }}" data-cap="{{ $tierCap }}" @selected(old('qualiplast_tier', $container->qualiplast_tier) === $tierLabel)>
+                                        {{ $tierLabel }} ({{ $tierCap }}L)
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Capacity (Liters) *</label>
-                            <input type="number" step="0.1" min="1" name="capacity_liters" value="{{ old('capacity_liters', $container->capacity_liters) }}" required
+                            <input type="number" step="0.1" min="1" name="capacity_liters" id="edit_cap" value="{{ old('capacity_liters', $container->capacity_liters) }}" required
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                     </div>
@@ -69,6 +75,13 @@
                         </div>
                     </div>
 
+                    <div>
+                        <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Transfer / Status Change Note (Optional)</label>
+                        <input type="text" name="assignment_notes" value="{{ old('assignment_notes') }}"
+                               placeholder="e.g. Washed & reassigned to kitchen or cracked lid retired"
+                               class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                    </div>
+
                     <div class="pt-2 flex justify-end gap-3">
                         <a href="{{ route('admin.containers.index') }}"
                            class="px-5 py-2.5 rounded-full bg-[#F5F5F3] text-[#141513] text-xs font-bold">Cancel</a>
@@ -79,7 +92,75 @@
                     </div>
                 </form>
             </x-admin.panel>
+
+            <!-- Container Assignment & Lifecycle History -->
+            <x-admin.panel class="space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b border-[#E6E7E3]">
+                    <div>
+                        <h3 class="font-display font-bold text-base text-[#141513]">Assignment &amp; Transfer History</h3>
+                        <p class="text-xs text-[#7A7D78]">Full custody log tracking vendor assignments, returns to depot, and retirements.</p>
+                    </div>
+                    <x-admin.badge tone="neutral">{{ $container->assignments->count() }} events</x-admin.badge>
+                </div>
+
+                @if($container->assignments->isEmpty())
+                    <div class="py-6 text-center text-xs text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">
+                        No transfer or assignment events logged yet. Updates saved above will appear here.
+                    </div>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-[#F5F5F3] text-[#7A7D78] uppercase tracking-wider">
+                                <tr>
+                                    <th class="py-2.5 px-3 rounded-l-xl">Date</th>
+                                    <th class="py-2.5 px-3">Action</th>
+                                    <th class="py-2.5 px-3">From</th>
+                                    <th class="py-2.5 px-3">To</th>
+                                    <th class="py-2.5 px-3">By</th>
+                                    <th class="py-2.5 px-3 rounded-r-xl">Notes</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#F0F1EE]">
+                                @foreach($container->assignments as $asg)
+                                    <tr>
+                                        <td class="py-2.5 px-3 font-mono text-[11px] text-[#5D5F5B] whitespace-nowrap">
+                                            {{ $asg->created_at?->format('d M Y, H:i') }}
+                                        </td>
+                                        <td class="py-2.5 px-3 whitespace-nowrap">
+                                            @php
+                                                $tone = match ($asg->action) {
+                                                    'assigned', 'transferred' => 'volt',
+                                                    'status_changed' => 'amber',
+                                                    default => 'neutral',
+                                                };
+                                            @endphp
+                                            <x-admin.badge :tone="$tone">{{ str_replace('_', ' ', strtoupper($asg->action)) }}</x-admin.badge>
+                                        </td>
+                                        <td class="py-2.5 px-3">
+                                            {{ $asg->fromVendor ? $asg->fromVendor->vendor_code . ' — ' . $asg->fromVendor->name : 'Depot Stock' }}
+                                        </td>
+                                        <td class="py-2.5 px-3 font-semibold text-[#141513]">
+                                            {{ $asg->toVendor ? $asg->toVendor->vendor_code . ' — ' . $asg->toVendor->name : 'Depot Stock' }}
+                                        </td>
+                                        <td class="py-2.5 px-3 text-[#5D5F5B]">{{ $asg->assignedBy?->name ?? 'System' }}</td>
+                                        <td class="py-2.5 px-3 text-[#7A7D78]">{{ $asg->notes ?: '—' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </x-admin.panel>
         </div>
+
+        <script>
+            function syncCapacityFromSelect(selectEl, prefix) {
+                const opt = selectEl.options[selectEl.selectedIndex];
+                const cap = opt ? opt.getAttribute('data-cap') : null;
+                const capInput = document.getElementById(prefix + '_cap');
+                if (cap && capInput) capInput.value = cap;
+            }
+        </script>
     @else
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-6xl">
             <!-- Batch Generate QR Stickers -->
@@ -132,9 +213,15 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Container Type / Tier *</label>
-                            <input type="text" name="qualiplast_tier" id="batch_tier" value="{{ old('qualiplast_tier', $container->qualiplast_tier) }}" required
-                                   class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Qualiplast Container Tier *</label>
+                            <select name="qualiplast_tier" id="batch_tier" required onchange="syncCapacityFromSelect(this, 'batch')"
+                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                                @foreach(\App\Models\Container::STANDARD_TIERS as $tierLabel => $tierCap)
+                                    <option value="{{ $tierLabel }}" data-cap="{{ $tierCap }}" @selected(old('qualiplast_tier', $container->qualiplast_tier) === $tierLabel)>
+                                        {{ $tierLabel }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Capacity (Liters) *</label>
@@ -189,9 +276,15 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Container Type / Tier *</label>
-                            <input type="text" name="qualiplast_tier" id="single_tier" value="{{ old('qualiplast_tier', $container->qualiplast_tier) }}" required
-                                   class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Qualiplast Container Tier *</label>
+                            <select name="qualiplast_tier" id="single_tier" required onchange="syncCapacityFromSelect(this, 'single')"
+                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                                @foreach(\App\Models\Container::STANDARD_TIERS as $tierLabel => $tierCap)
+                                    <option value="{{ $tierLabel }}" data-cap="{{ $tierCap }}" @selected(old('qualiplast_tier', $container->qualiplast_tier) === $tierLabel)>
+                                        {{ $tierLabel }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Capacity (Liters) *</label>
@@ -222,6 +315,20 @@
         </div>
 
         <script>
+            function syncCapacityFromSelect(selectEl, prefix) {
+                const opt = selectEl.options[selectEl.selectedIndex];
+                const cap = opt ? opt.getAttribute('data-cap') : null;
+                const capInput = document.getElementById(prefix + '_cap');
+                const prefixInput = document.getElementById(prefix + '_prefix');
+                if (cap && capInput) {
+                    const capVal = parseFloat(cap);
+                    capInput.value = capVal;
+                    if (prefixInput) {
+                        prefixInput.value = (capVal >= 100 ? 'DRM-' : 'QP-') + Math.round(capVal) + 'L';
+                    }
+                }
+            }
+
             function applyBatchPreset(tier, cap, prefix) {
                 document.getElementById('batch_tier').value = tier;
                 document.getElementById('batch_cap').value = cap;

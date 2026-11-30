@@ -8,6 +8,7 @@ class LocalVendor {
   final String tier;
   final String? address;
   final String? areaZone;
+  final int? assignedCollectorId;
   final double gpsLat;
   final double gpsLng;
   final String mouStatus;
@@ -26,6 +27,7 @@ class LocalVendor {
     required this.tier,
     this.address,
     this.areaZone,
+    this.assignedCollectorId,
     required this.gpsLat,
     required this.gpsLng,
     required this.mouStatus,
@@ -47,6 +49,7 @@ class LocalVendor {
         tier: json['tier'] as String,
         address: json['address'] as String?,
         areaZone: json['area_zone'] as String?,
+        assignedCollectorId: (json['assigned_collector_id'] as num?)?.toInt(),
         gpsLat: (json['gps_lat'] as num).toDouble(),
         gpsLng: (json['gps_lng'] as num).toDouble(),
         mouStatus: (json['mou_status'] as String?) ?? 'none',
@@ -66,6 +69,7 @@ class LocalVendor {
         tier: row['tier'] as String,
         address: row['address'] as String?,
         areaZone: row['area_zone'] as String?,
+        assignedCollectorId: (row['assigned_collector_id'] as num?)?.toInt(),
         gpsLat: (row['gps_lat'] as num).toDouble(),
         gpsLng: (row['gps_lng'] as num).toDouble(),
         mouStatus: (row['mou_status'] as String?) ?? 'none',
@@ -85,6 +89,7 @@ class LocalVendor {
         'tier': tier,
         'address': address,
         'area_zone': areaZone,
+        'assigned_collector_id': assignedCollectorId,
         'gps_lat': gpsLat,
         'gps_lng': gpsLng,
         'mou_status': mouStatus,
@@ -104,8 +109,14 @@ class ServerCollectionSummary {
   final String vendorName;
   final String vendorTier;
   final String containerQrCode;
+  final String containerTier;
+  final String scanMethod;
+  final String? fallbackReason;
   final String collectedAt;
   final String? syncedAt;
+  final double gpsLat;
+  final double gpsLng;
+  final double? gpsAccuracyMeters;
   final double volumeLiters;
   final double volumeKg;
   final double? fieldFfaPercent;
@@ -113,8 +124,15 @@ class ServerCollectionSummary {
   final String fieldDeviceType;
   final double paymentAmount;
   final String paymentMethod;
+  final String? paymentReference;
+  final double? collectorPay;
+  final double? fuelTripCost;
+  final double? tripDistanceKm;
+  final String? receiptChannel;
   final bool gpsMismatchFlag;
   final bool containerMismatchFlag;
+  final bool containerOverloadFlag;
+  final bool inactiveContainerFlag;
   final bool volumeAboveExpectedFlag;
   final int photosCount;
 
@@ -124,8 +142,14 @@ class ServerCollectionSummary {
     required this.vendorName,
     required this.vendorTier,
     required this.containerQrCode,
+    this.containerTier = '',
+    this.scanMethod = 'qr_scan',
+    this.fallbackReason,
     required this.collectedAt,
     this.syncedAt,
+    this.gpsLat = 0.0,
+    this.gpsLng = 0.0,
+    this.gpsAccuracyMeters,
     required this.volumeLiters,
     required this.volumeKg,
     this.fieldFfaPercent,
@@ -133,8 +157,15 @@ class ServerCollectionSummary {
     required this.fieldDeviceType,
     required this.paymentAmount,
     required this.paymentMethod,
+    this.paymentReference,
+    this.collectorPay,
+    this.fuelTripCost,
+    this.tripDistanceKm,
+    this.receiptChannel,
     this.gpsMismatchFlag = false,
     this.containerMismatchFlag = false,
+    this.containerOverloadFlag = false,
+    this.inactiveContainerFlag = false,
     this.volumeAboveExpectedFlag = false,
     required this.photosCount,
   });
@@ -149,8 +180,14 @@ class ServerCollectionSummary {
       vendorName: (vendor['name'] as String?) ?? 'Vendor',
       vendorTier: (vendor['tier'] as String?) ?? 'restaurant',
       containerQrCode: (container['qr_code'] as String?) ?? '-',
+      containerTier: (container['qualiplast_tier'] as String?) ?? '',
+      scanMethod: (json['scan_method'] as String?) ?? 'qr_scan',
+      fallbackReason: json['fallback_reason'] as String?,
       collectedAt: (json['collected_at'] as String?) ?? '',
       syncedAt: json['synced_at'] as String?,
+      gpsLat: ((json['gps_lat'] as num?) ?? 0).toDouble(),
+      gpsLng: ((json['gps_lng'] as num?) ?? 0).toDouble(),
+      gpsAccuracyMeters: (json['gps_accuracy_meters'] as num?)?.toDouble(),
       volumeLiters: liters,
       volumeKg: ((json['volume_kg'] as num?) ?? ucoKgFromLiters(liters)).toDouble(),
       fieldFfaPercent: (json['field_ffa_percent'] as num?)?.toDouble(),
@@ -158,12 +195,54 @@ class ServerCollectionSummary {
       fieldDeviceType: (json['field_device_type'] as String?) ?? 'colorimetric_kit',
       paymentAmount: ((json['payment_amount'] as num?) ?? 0).toDouble(),
       paymentMethod: (json['payment_method'] as String?) ?? 'cash',
+      paymentReference: json['payment_reference'] as String?,
+      collectorPay: (json['collector_pay'] as num?)?.toDouble(),
+      fuelTripCost: (json['fuel_trip_cost'] as num?)?.toDouble(),
+      tripDistanceKm: (json['trip_distance_km'] as num?)?.toDouble(),
+      receiptChannel: json['receipt_channel'] as String?,
       gpsMismatchFlag: json['gps_mismatch_flag'] == true || json['gps_mismatch_flag'] == 1,
       containerMismatchFlag: json['container_mismatch_flag'] == true || json['container_mismatch_flag'] == 1,
+      containerOverloadFlag: json['container_overload_flag'] == true || json['container_overload_flag'] == 1,
+      inactiveContainerFlag: json['inactive_container_flag'] == true || json['inactive_container_flag'] == 1,
       volumeAboveExpectedFlag: json['volume_above_expected_flag'] == true || json['volume_above_expected_flag'] == 1,
       photosCount: ((json['photos_count'] as num?) ?? 0).toInt(),
     );
   }
+
+  OfflineCollection toReadOnlyCollection() => OfflineCollection(
+        clientEventUuid: clientEventUuid,
+        vendorId: 0,
+        vendorName: vendorName,
+        vendorTier: vendorTier,
+        containerId: 0,
+        containerQrCode: containerQrCode,
+        containerTier: containerTier,
+        scanMethod: scanMethod,
+        fallbackReason: fallbackReason,
+        collectedAt: collectedAt,
+        gpsLat: gpsLat,
+        gpsLng: gpsLng,
+        gpsAccuracyMeters: gpsAccuracyMeters,
+        volumeLiters: volumeLiters,
+        fieldFfaPercent: fieldFfaPercent,
+        fieldMiuPercent: fieldMiuPercent,
+        fieldDeviceType: fieldDeviceType,
+        paymentAmount: paymentAmount,
+        paymentMethod: paymentMethod,
+        paymentReference: paymentReference,
+        collectorPay: collectorPay,
+        fuelTripCost: fuelTripCost,
+        tripDistanceKm: tripDistanceKm,
+        receiptChannel: receiptChannel,
+        syncStatus: 'completed',
+        syncedAt: syncedAt,
+        serverEventId: id,
+        gpsMismatchFlag: gpsMismatchFlag,
+        containerMismatchFlag: containerMismatchFlag,
+        containerOverloadFlag: containerOverloadFlag,
+        inactiveContainerFlag: inactiveContainerFlag,
+        volumeAboveExpectedFlag: volumeAboveExpectedFlag,
+      );
 }
 
 class LocalContainer {
@@ -214,7 +293,7 @@ class LocalContainer {
 class OfflinePhoto {
   final int? id;
   final String clientEventUuid;
-  final String photoType; // pickup_evidence | ffa_reading
+  final String photoType; // pickup_evidence | ffa_reading | weighbridge_ticket
   final String localFilePath;
   final String sha256Hash;
   final String capturedAt;
@@ -257,13 +336,14 @@ class OfflinePhoto {
 
 class OfflineCollection {
   final String clientEventUuid;
+  final int? collectorId;
   final int vendorId;
   final String vendorName;
   final String vendorTier;
   final int containerId;
   final String containerQrCode;
   final String containerTier;
-  final String scanMethod; // qr_scan | manual_fallback
+  final String scanMethod;
   final String? fallbackReason;
   final String collectedAt;
   final double gpsLat;
@@ -273,25 +353,28 @@ class OfflineCollection {
   final double volumeLiters;
   final double? fieldFfaPercent;
   final double? fieldMiuPercent;
-  final String fieldDeviceType; // colorimetric_kit | testo | ebro
+  final String fieldDeviceType;
   final double paymentAmount;
-  final String paymentMethod; // cash | momo | bank | credit
+  final String paymentMethod;
   final String? paymentReference;
   final double? collectorPay;
   final double? fuelTripCost;
   final double? tripDistanceKm;
-  final String? receiptChannel; // none | sms | whatsapp | digital
+  final String? receiptChannel;
   final String syncStatus; // pending_event | event_synced | completed | failed
   final String? syncError;
   final String? syncedAt;
   final int? serverEventId;
   final bool gpsMismatchFlag;
   final bool containerMismatchFlag;
+  final bool containerOverloadFlag;
+  final bool inactiveContainerFlag;
   final bool volumeAboveExpectedFlag;
   final List<OfflinePhoto> photos;
 
   const OfflineCollection({
     required this.clientEventUuid,
+    this.collectorId,
     required this.vendorId,
     required this.vendorName,
     required this.vendorTier,
@@ -322,6 +405,8 @@ class OfflineCollection {
     this.serverEventId,
     this.gpsMismatchFlag = false,
     this.containerMismatchFlag = false,
+    this.containerOverloadFlag = false,
+    this.inactiveContainerFlag = false,
     this.volumeAboveExpectedFlag = false,
     this.photos = const [],
   });
@@ -332,6 +417,7 @@ class OfflineCollection {
   }) =>
       OfflineCollection(
         clientEventUuid: row['client_event_uuid'] as String,
+        collectorId: (row['collector_id'] as num?)?.toInt(),
         vendorId: row['vendor_id'] as int,
         vendorName: row['vendor_name'] as String,
         vendorTier: row['vendor_tier'] as String,
@@ -362,12 +448,15 @@ class OfflineCollection {
         serverEventId: row['server_event_id'] as int?,
         gpsMismatchFlag: (row['gps_mismatch_flag'] as int? ?? 0) == 1,
         containerMismatchFlag: (row['container_mismatch_flag'] as int? ?? 0) == 1,
+        containerOverloadFlag: (row['container_overload_flag'] as int? ?? 0) == 1,
+        inactiveContainerFlag: (row['inactive_container_flag'] as int? ?? 0) == 1,
         volumeAboveExpectedFlag: (row['volume_above_expected_flag'] as int? ?? 0) == 1,
         photos: photos,
       );
 
   Map<String, dynamic> toDb() => {
         'client_event_uuid': clientEventUuid,
+        'collector_id': collectorId,
         'vendor_id': vendorId,
         'vendor_name': vendorName,
         'vendor_tier': vendorTier,
@@ -398,6 +487,8 @@ class OfflineCollection {
         'server_event_id': serverEventId,
         'gps_mismatch_flag': gpsMismatchFlag ? 1 : 0,
         'container_mismatch_flag': containerMismatchFlag ? 1 : 0,
+        'container_overload_flag': containerOverloadFlag ? 1 : 0,
+        'inactive_container_flag': inactiveContainerFlag ? 1 : 0,
         'volume_above_expected_flag': volumeAboveExpectedFlag ? 1 : 0,
       };
 

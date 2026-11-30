@@ -141,7 +141,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div class="md:col-span-2">
                     <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Street Address / Landmark</label>
                     <input type="text" name="address" id="vendor_address" value="{{ old('address', $vendor->address) }}"
@@ -151,8 +151,20 @@
                 <div>
                     <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Area / Zone</label>
                     <input type="text" name="area_zone" value="{{ old('area_zone', $vendor->area_zone) }}"
-                           placeholder="e.g. North Zone, Central District"
+                           placeholder="e.g. North Zone, Osu Corridor"
                            class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Assigned Field Collector</label>
+                    <select name="assigned_collector_id"
+                            class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                        <option value="">Open to Route / Area</option>
+                        @foreach($collectors as $col)
+                            <option value="{{ $col->id }}" @selected((string) old('assigned_collector_id', $vendor->assigned_collector_id) === (string) $col->id)>
+                                {{ $col->name }}{{ $col->assigned_area ? ' (' . $col->assigned_area . ')' : '' }}
+                            </option>
+                        @endforeach
+                    </select>
                 </div>
             </div>
 
@@ -594,7 +606,7 @@
                 </div>
             </form>
 
-            @if($vendor->documents->isEmpty() && empty($vendor->onboarding_docs_json))
+            @if($vendor->documents->isEmpty())
                 <div class="py-6 text-center text-xs text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">
                     No permits or compliance documents recorded yet.
                 </div>
@@ -657,24 +669,6 @@
                                             @endif
                                         </div>
                                     </td>
-                                </tr>
-                            @endforeach
-
-                            @foreach(($vendor->onboarding_docs_json ?? []) as $idx => $legacyDoc)
-                                <tr>
-                                    <td class="py-3 px-3 font-bold text-[#141513]">Legacy Onboarding File</td>
-                                    <td class="py-3 px-3">&mdash;</td>
-                                    <td class="py-3 px-3">&mdash;</td>
-                                    <td class="py-3 px-3">&mdash;</td>
-                                    <td class="py-3 px-3">
-                                        <span class="px-2.5 py-0.5 rounded-full bg-[#F5F5F3] text-[#5D5F5B] font-bold">Archived</span>
-                                    </td>
-                                    <td class="py-3 px-3">
-                                        <a href="{{ route('admin.vendors.doc', [$vendor, $idx]) }}" class="underline font-bold">
-                                            {{ $legacyDoc['name'] }}
-                                        </a>
-                                    </td>
-                                    <td class="py-3 px-3 text-right text-[#7A7D78]">&mdash;</td>
                                 </tr>
                             @endforeach
                         </tbody>

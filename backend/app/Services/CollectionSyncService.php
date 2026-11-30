@@ -69,6 +69,7 @@ class CollectionSyncService
 
         $containerMismatch = $container->assigned_vendor_id !== null
             && (int) $container->assigned_vendor_id !== (int) $vendor->id;
+        $inactiveContainerFlag = $container->status !== 'active';
 
         $gpsEval = $this->gpsService->evaluateVendorProximity(
             $vendor,
@@ -84,6 +85,7 @@ class CollectionSyncService
             $scanMethod,
             $fallbackReason,
             $containerMismatch,
+            $inactiveContainerFlag,
             $gpsEval,
             $ipAddress
         ) {
@@ -91,6 +93,8 @@ class CollectionSyncService
             $collectedAt = Carbon::parse($data['collected_at'])->utc();
             $volumeLiters = round((float) $data['volume_liters'], 2);
             $volumeKg = round($volumeLiters * CollectionEvent::UCO_DENSITY_KG_PER_LITER, 2);
+            $containerOverloadFlag = (float) $container->capacity_liters > 0
+                && $volumeLiters > ((float) $container->capacity_liters * 1.1);
 
             $volumeAboveExpected = false;
             if ($vendor->expected_monthly_volume !== null && (float) $vendor->expected_monthly_volume > 0) {
@@ -100,8 +104,10 @@ class CollectionSyncService
 
                 $monthCollected = (float) CollectionEvent::query()
                     ->where('vendor_id', $vendor->id)
-                    ->whereYear('collected_at', $collectedAt->year)
-                    ->whereMonth('collected_at', $collectedAt->month)
+                    ->whereBetween('collected_at', [
+                        $collectedAt->copy()->startOfMonth()->utc(),
+                        $collectedAt->copy()->endOfMonth()->utc(),
+                    ])
                     ->whereDoesntHave('supersededBy')
                     ->sum('volume_liters');
 
@@ -116,6 +122,8 @@ class CollectionSyncService
                 'scan_method' => $scanMethod,
                 'fallback_reason' => $fallbackReason,
                 'container_mismatch_flag' => $containerMismatch,
+                'container_overload_flag' => $containerOverloadFlag,
+                'inactive_container_flag' => $inactiveContainerFlag,
                 'volume_above_expected_flag' => $volumeAboveExpected,
                 'collected_at' => $collectedAt,
                 'synced_at' => $now,
@@ -137,6 +145,9 @@ class CollectionSyncService
                 'fuel_trip_cost' => $data['fuel_trip_cost'] ?? null,
                 'trip_distance_km' => $data['trip_distance_km'] ?? null,
                 'receipt_channel' => $data['receipt_channel'] ?? null,
+                'receipt_sent_at' => ! empty($data['receipt_sent_at'])
+                    ? Carbon::parse($data['receipt_sent_at'])->utc()
+                    : null,
                 'created_at' => $now,
             ]);
 
@@ -157,6 +168,8 @@ class CollectionSyncService
                     'gps_distance_meters' => $gpsEval['distance_meters'],
                     'gps_mismatch_flag' => $gpsEval['is_mismatch'],
                     'container_mismatch_flag' => $containerMismatch,
+                    'container_overload_flag' => $containerOverloadFlag,
+                    'inactive_container_flag' => $inactiveContainerFlag,
                     'volume_above_expected_flag' => $volumeAboveExpected,
                 ],
                 ipAddress: $ipAddress

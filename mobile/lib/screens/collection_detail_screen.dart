@@ -112,6 +112,8 @@ class CollectionDetailScreen extends StatelessWidget {
           if (collection.serverEventId != null ||
               collection.gpsMismatchFlag ||
               collection.containerMismatchFlag ||
+              collection.containerOverloadFlag ||
+              collection.inactiveContainerFlag ||
               collection.volumeAboveExpectedFlag)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -128,6 +130,10 @@ class CollectionDetailScreen extends StatelessWidget {
                     'Container Check',
                     collection.containerMismatchFlag ? 'Flagged (assigned elsewhere)' : 'Verified match',
                   ),
+                  if (collection.containerOverloadFlag)
+                    _kv('Container Cap.', 'Flagged (volume exceeds container capacity)'),
+                  if (collection.inactiveContainerFlag)
+                    _kv('Container Status', 'Flagged (damaged / retired QR)'),
                   if (collection.volumeAboveExpectedFlag)
                     _kv('Monthly Volume', 'Flagged (exceeds vendor expected volume)'),
                 ],
@@ -205,7 +211,14 @@ class CollectionDetailScreen extends StatelessWidget {
           // Photos
           _InfoCard(
             title: 'Photo Evidence (${collection.photos.length})',
-            children: collection.photos.map((photo) {
+            children: collection.photos.isEmpty
+                ? [
+                    const Text(
+                      'Photo files are archived securely on the server (inspect via Admin Console).',
+                      style: TextStyle(fontSize: 12, color: UcoColors.mutedInk),
+                    ),
+                  ]
+                : collection.photos.map((photo) {
               final exists = File(photo.localFilePath).existsSync();
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),

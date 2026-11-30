@@ -22,6 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _collectorName = 'Collector';
   String _collectorPhone = '';
+  int? _collectorId;
   String? _collectorIdNumber;
   String? _assignedArea;
   String? _vehicleDetails;
@@ -62,20 +63,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadData() async {
+    final collectorId = await AppConfig.getCollectorId();
     final name = await AppConfig.getCollectorName();
     final phone = await AppConfig.getCollectorPhone();
     final idNumber = await AppConfig.getCollectorIdNumber();
     final area = await AppConfig.getCollectorArea();
     final vehicle = await AppConfig.getCollectorVehicle();
     final masterSync = await LocalDatabase.instance.getLastMasterSync();
-    final stats = await LocalDatabase.instance.getDashboardStats();
-    final collections = await LocalDatabase.instance.getCollections();
+    final stats = await LocalDatabase.instance.getDashboardStats(collectorId: collectorId);
+    final collections = await LocalDatabase.instance.getCollections(collectorId: collectorId);
     final vendors = await LocalDatabase.instance.getVendors();
     final containers = await LocalDatabase.instance.getContainers();
     final areas = await LocalDatabase.instance.getVendorAreas();
 
     if (!mounted) return;
     setState(() {
+      _collectorId = collectorId;
       _collectorName = name ?? 'Collector';
       _collectorPhone = phone ?? '';
       _collectorIdNumber = idNumber;
@@ -130,7 +133,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (scan == null || !mounted) return;
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => NewCollectionScreen(preScannedContainer: scan.container),
+        builder: (_) => NewCollectionScreen(
+          preScannedContainer: scan.container,
+          preScanMethod: scan.scanMethod,
+          preFallbackReason: scan.fallbackReason,
+        ),
       ),
     );
     if (created == true || mounted) {
@@ -215,7 +222,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Text(
                         [
                           if (_collectorPhone.isNotEmpty) _collectorPhone,
-                          if (_collectorIdNumber != null) _collectorIdNumber!,
+                          ?_collectorIdNumber,
                         ].join(' • '),
                         style: const TextStyle(fontSize: 12, color: UcoColors.mutedInk),
                       ),
@@ -273,6 +280,37 @@ class _HomeScreenState extends State<HomeScreen> {
                   : null,
               onTap: () async {
                 Navigator.pop(ctx);
+                if (_pendingEvents > 0 && mounted) {
+                  final choice = await showDialog<String>(
+                    context: context,
+                    builder: (dCtx) => AlertDialog(
+                      title: const Text('Unsynced Pickups Pending'),
+                      content: Text(
+                        '$_pendingEvents pickup(s) have not finished uploading to the server. Sync before signing out so another user cannot access this session.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dCtx, 'cancel'),
+                          child: const Text('Cancel'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(dCtx, 'sync'),
+                          child: const Text('Sync Now'),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: UcoColors.danger),
+                          onPressed: () => Navigator.pop(dCtx, 'logout'),
+                          child: const Text('Sign Out Anyway'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (choice == 'sync') {
+                    await _triggerSync();
+                    return;
+                  }
+                  if (choice != 'logout') return;
+                }
                 await ApiClient().logout();
                 await AppConfig.clearSession();
                 if (!mounted) return;
@@ -786,7 +824,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _localPickupCard(OfflineCollection c) {
     final synced = c.syncStatus == 'completed';
-    final hasFlag = c.gpsMismatchFlag || c.containerMismatchFlag || c.volumeAboveExpectedFlag;
+    final hasFlag = c.gpsMismatchFlag ||
+        c.containerMismatchFlag ||
+        c.containerOverloadFlag ||
+        c.inactiveContainerFlag ||
+        c.volumeAboveExpectedFlag;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -964,7 +1006,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       spacing: 6,
                       runSpacing: 6,
                       children: [
-                        if (isMyRoute) _miniBadge('My Route', UcoColors.lime),
+                        if (_collectorId != null && v.assignedCollectorId == _collectorId)
+                          _miniBadge('Assigned to You', UcoColors.lime),
+                        if (isMyRoute) _miniBadge('My Route', UcoColors.softLimeBg),
                         _miniBadge(v.tier.toUpperCase(), UcoColors.surfaceLow),
                         _miniBadge(
                           'MOU: ${v.mouStatus.replaceAll('_', ' ')}',
@@ -1112,6 +1156,42 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (item.syncError != null) ...[
                         const SizedBox(height: 8),
                         Text(item.syncError!, style: const TextStyle(fontSize: 11, color: UcoColors.danger)),
+                        if (item.syncStatus == 'failed' && item.serverEventId == null)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: UcoColors.danger,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: () async {
+                                final ok = await showDialog<bool>(
+                                  context: context,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: const Text('Discard Rejected Draft?'),
+                                    content: Text(
+                                      'Server rejected this unsynced pickup for ${item.vendorName}. Remove it from the offline retry queue?',
+                                    ),
+                                    actions: [
+                                      TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Keep')),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(backgroundColor: UcoColors.danger),
+                                        onPressed: () => Navigator.pop(dCtx, true),
+                                        child: const Text('Discard'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (ok == true) {
+                                  await LocalDatabase.instance.discardFailedUnsyncedDraft(item.clientEventUuid);
+                                  await _loadData();
+                                }
+                              },
+                              icon: const Icon(Icons.delete_outline, size: 15),
+                              label: const Text('Discard Rejected Draft', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                            ),
+                          ),
                       ],
                     ],
                   ),
@@ -1162,7 +1242,11 @@ class _HomeScreenState extends State<HomeScreen> {
           else ...[
             ..._collections.map(_localPickupCard),
             ...remoteOnly.map((s) {
-              final hasFlag = s.gpsMismatchFlag || s.containerMismatchFlag || s.volumeAboveExpectedFlag;
+              final hasFlag = s.gpsMismatchFlag ||
+                  s.containerMismatchFlag ||
+                  s.containerOverloadFlag ||
+                  s.inactiveContainerFlag ||
+                  s.volumeAboveExpectedFlag;
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 decoration: BoxDecoration(
@@ -1171,6 +1255,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   boxShadow: UcoColors.softCardShadow,
                 ),
                 child: ListTile(
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => CollectionDetailScreen(collection: s.toReadOnlyCollection()),
+                    ),
+                  ),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   leading: CircleAvatar(
                     radius: 21,

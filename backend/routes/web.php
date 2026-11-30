@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\CollectionEventController;
 use App\Http\Controllers\Admin\CollectorController;
@@ -29,7 +30,6 @@ Route::prefix('admin')
         Route::post('/vendors/{vendor}/documents', [VendorController::class, 'uploadDocument'])->name('vendors.documents.store');
         Route::get('/vendors/{vendor}/documents/{document}', [VendorController::class, 'downloadDocument'])->name('vendors.documents.download');
         Route::post('/vendors/{vendor}/documents/{document}/expire', [VendorController::class, 'markDocumentExpired'])->name('vendors.documents.expire');
-        Route::get('/vendors/{vendor}/docs/{index}', [VendorController::class, 'downloadDoc'])->name('vendors.doc');
 
         Route::get('/containers', [ContainerController::class, 'index'])->name('containers.index');
         Route::get('/containers/create', [ContainerController::class, 'create'])->name('containers.create');
@@ -49,5 +49,8 @@ Route::prefix('admin')
         Route::get('/events/{event}', [CollectionEventController::class, 'show'])->name('events.show');
         Route::post('/events/{event}/correction', [CollectionEventController::class, 'logCorrection'])->name('events.correction');
         Route::post('/events/{event}/set-vendor-gps', [CollectionEventController::class, 'setVendorGps'])->name('events.set-vendor-gps');
+        Route::post('/events/{event}/receipt-dispatched', [CollectionEventController::class, 'logReceiptDispatched'])->name('events.receipt-dispatched');
         Route::get('/photos/{photo}', [CollectionEventController::class, 'showPhoto'])->name('photos.show');
+
+        Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
     });

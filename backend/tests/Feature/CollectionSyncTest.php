@@ -402,7 +402,70 @@ class CollectionSyncTest extends TestCase
             ->getJson('/api/v1/collections/my-history')
             ->assertStatus(200)
             ->assertJsonPath('events.0.volume_above_expected_flag', true)
+            ->assertJsonPath('events.0.container_overload_flag', true)
             ->assertJsonPath('events.0.receipt_channel', 'whatsapp')
             ->assertJsonPath('events.0.volume_kg', 23);
+    }
+
+    public function test_master_data_enforces_collector_area_and_direct_assignments_and_flags_inactive_or_overloaded_containers(): void
+    {
+        $collector = $this->createCollector([
+            'assigned_area' => 'Osu Corridor',
+        ]);
+        $otherCollector = $this->createCollector([
+            'email' => 'other@ucotrace.gh',
+            'phone' => '+233240000099',
+            'assigned_area' => 'Tema Zone',
+        ]);
+
+        $areaVendor = $this->createVendor([
+            'vendor_code' => 'VND-OSU',
+            'name' => 'Osu Diner',
+            'area_zone' => 'Osu Corridor',
+        ]);
+        $directVendor = $this->createVendor([
+            'vendor_code' => 'VND-DIR',
+            'name' => 'Tema Assigned Hotel',
+            'area_zone' => 'Tema Zone',
+            'assigned_collector_id' => $collector->id,
+        ]);
+        $excludedVendor = $this->createVendor([
+            'vendor_code' => 'VND-EXC',
+            'name' => 'Kumasi Outside Cafe',
+            'area_zone' => 'Kumasi Central',
+            'assigned_collector_id' => $otherCollector->id,
+        ]);
+
+        $this->actingAs($collector, 'sanctum')
+            ->getJson('/api/v1/master-data')
+            ->assertStatus(200)
+            ->assertJsonCount(2, 'vendors')
+            ->assertJsonFragment(['vendor_code' => $areaVendor->vendor_code])
+            ->assertJsonFragment(['vendor_code' => $directVendor->vendor_code])
+            ->assertJsonMissing(['vendor_code' => $excludedVendor->vendor_code]);
+
+        $damagedContainer = Container::create([
+            'qr_code' => 'QP-20L-DMG',
+            'qualiplast_tier' => '20L Jerrycan',
+            'capacity_liters' => 20,
+            'assigned_vendor_id' => $areaVendor->id,
+            'status' => 'damaged',
+        ]);
+
+        $uuid = (string) Str::uuid();
+        $this->actingAs($collector, 'sanctum')->postJson('/api/v1/collections/sync', [
+            'client_event_uuid' => $uuid,
+            'vendor_id' => $areaVendor->id,
+            'container_id' => $damagedContainer->id,
+            'scan_method' => 'qr_scan',
+            'collected_at' => now()->toIso8601String(),
+            'gps_lat' => 5.6037,
+            'gps_lng' => -0.1870,
+            'volume_liters' => 45.0,
+            'field_device_type' => 'testo',
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('event.container_overload_flag', true)
+            ->assertJsonPath('event.inactive_container_flag', true);
     }
 }

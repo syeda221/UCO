@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\CollectionEvent;
 use App\Models\CollectionPhoto;
 use App\Models\User;
@@ -60,6 +61,8 @@ class CollectionEventController extends Controller
                 'gps_mismatch' => $query->where('gps_mismatch_flag', true),
                 'manual_fallback' => $query->where('scan_method', 'manual_fallback'),
                 'container_mismatch' => $query->where('container_mismatch_flag', true),
+                'container_overload' => $query->where('container_overload_flag', true),
+                'inactive_container' => $query->where('inactive_container_flag', true),
                 'above_expected' => $query->where('volume_above_expected_flag', true),
                 'mock_gps' => $query->where('gps_is_mocked', true),
                 default => null,
@@ -86,6 +89,8 @@ class CollectionEventController extends Controller
                 $q->where('gps_mismatch_flag', true)
                     ->orWhere('scan_method', 'manual_fallback')
                     ->orWhere('container_mismatch_flag', true)
+                    ->orWhere('container_overload_flag', true)
+                    ->orWhere('inactive_container_flag', true)
                     ->orWhere('volume_above_expected_flag', true)
                     ->orWhere('gps_is_mocked', true);
             })->count(),
@@ -111,7 +116,15 @@ class CollectionEventController extends Controller
             'createdByAdmin',
         ]);
 
-        return view('admin.events.show', compact('event'));
+        $receiptLogs = AuditLog::with('actor:id,name')
+            ->where('entity_type', 'collection_event')
+            ->where('entity_id', $event->id)
+            ->where('action', 'vendor_receipt_dispatched')
+            ->orderByDesc('id')
+            ->limit(5)
+            ->get();
+
+        return view('admin.events.show', compact('event', 'receiptLogs'));
     }
 
     public function logCorrection(Request $request, CollectionEvent $event): RedirectResponse
@@ -138,6 +151,8 @@ class CollectionEventController extends Controller
         $newEvent = DB::transaction(function () use ($event, $validated, $request) {
             $now = now();
             $volumeLiters = round((float) $validated['volume_liters'], 2);
+            $containerCap = (float) ($event->container?->capacity_liters ?? 0);
+            $containerOverloadFlag = $containerCap > 0 && $volumeLiters > ($containerCap * 1.1);
 
             $replacement = CollectionEvent::create([
                 'client_event_uuid' => (string) Str::uuid(),
@@ -147,6 +162,8 @@ class CollectionEventController extends Controller
                 'scan_method' => $event->scan_method,
                 'fallback_reason' => $event->fallback_reason,
                 'container_mismatch_flag' => $event->container_mismatch_flag,
+                'container_overload_flag' => $containerOverloadFlag,
+                'inactive_container_flag' => $event->inactive_container_flag,
                 'volume_above_expected_flag' => $event->volume_above_expected_flag,
                 'collected_at' => $event->collected_at,
                 'synced_at' => $now,
@@ -168,6 +185,7 @@ class CollectionEventController extends Controller
                 'fuel_trip_cost' => $validated['fuel_trip_cost'] ?? $event->fuel_trip_cost,
                 'trip_distance_km' => $validated['trip_distance_km'] ?? $event->trip_distance_km,
                 'receipt_channel' => $event->receipt_channel,
+                'receipt_sent_at' => $event->receipt_sent_at,
                 'supersedes_event_id' => $event->id,
                 'correction_reason' => $validated['correction_reason'],
                 'created_by_admin_id' => $request->user()->id,
@@ -231,5 +249,28 @@ class CollectionEventController extends Controller
         );
 
         return back()->with('success', "Vendor {$vendor->vendor_code} GPS updated to pickup coordinates ({$event->gps_lat}, {$event->gps_lng}).");
+    }
+
+    public function logReceiptDispatched(Request $request, CollectionEvent $event)
+    {
+        $channel = trim((string) $request->input('channel', 'whatsapp')) ?: 'whatsapp';
+
+        $this->auditService->log(
+            actorUserId: $request->user()->id,
+            action: 'vendor_receipt_dispatched',
+            entityType: 'collection_event',
+            entityId: $event->id,
+            metadata: [
+                'channel' => $channel,
+                'vendor_code' => $event->vendor?->vendor_code,
+            ],
+            ipAddress: $request->ip()
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json(['ok' => true, 'timestamp' => now()->format('d M Y, H:i')]);
+        }
+
+        return back()->with('success', 'Vendor receipt dispatch logged in audit trail.');
     }
 }

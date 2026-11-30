@@ -63,6 +63,18 @@
                         @if($event->volume_above_expected_flag)
                             <x-admin.badge tone="amber" dot>Above Expected Monthly Volume</x-admin.badge>
                         @endif
+                        @if($event->container_overload_flag)
+                            <x-admin.badge tone="amber" dot>Exceeds Container Cap ({{ number_format($event->container?->capacity_liters ?? 0, 0) }}L)</x-admin.badge>
+                        @endif
+                        @if($event->container_mismatch_flag)
+                            <x-admin.badge tone="red" dot>Container Vendor Mismatch</x-admin.badge>
+                        @endif
+                        @if($event->inactive_container_flag)
+                            <x-admin.badge tone="red" dot>Damaged / Retired Container</x-admin.badge>
+                        @endif
+                        @if($event->gps_is_mocked)
+                            <x-admin.badge tone="red" dot>Mock GPS</x-admin.badge>
+                        @endif
                         <x-admin.badge tone="dark">Immutable &bull; Append-Only</x-admin.badge>
                     </div>
                 </div>
@@ -271,11 +283,19 @@
                                 @else
                                     <span class="text-[#7A7D78]">Opens WhatsApp Web/App with pre-filled pickup details (100% Free wa.me protocol).</span>
                                 @endif
+                                @if(isset($receiptLogs) && $receiptLogs->isNotEmpty())
+                                    <div class="text-[11px] font-semibold text-[#2D5A07] mt-1" id="receipt-audit-status">
+                                        Last Dispatched: {{ $receiptLogs->first()->created_at?->format('d M Y, H:i') }} ({{ $receiptLogs->first()->actor?->name ?? 'Admin' }})
+                                    </div>
+                                @else
+                                    <div class="text-[11px] font-semibold text-[#2D5A07] mt-1 hidden" id="receipt-audit-status"></div>
+                                @endif
                             </div>
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0">
                         <a href="{{ $waUrl }}" target="_blank" rel="noopener"
+                           onclick="logReceiptDispatch('whatsapp')"
                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition shadow-sm">
                             <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
                                 <path d="M12.031 2C6.496 2 2 6.494 2 12.029c0 1.77.462 3.498 1.34 5.02L2 22l5.104-1.34a9.98 9.98 0 0 0 4.927 1.28h.004c5.534 0 10.029-4.495 10.029-10.031A9.97 9.97 0 0 0 12.031 2zm0 18.36a8.31 8.31 0 0 1-4.238-1.154l-.304-.18-3.149.827.84-3.07-.197-.315a8.29 8.29 0 0 1-1.272-4.439c0-4.597 3.742-8.338 8.32-8.338 2.222 0 4.31.866 5.88 2.436a8.27 8.27 0 0 1 2.435 5.885c0 4.598-3.742 8.34-8.316 8.34zm4.56-6.236c-.25-.125-1.478-.73-1.708-.813-.23-.083-.397-.125-.564.125-.167.25-.646.813-.792.98-.146.166-.292.187-.542.062a6.93 6.93 0 0 1-2.012-1.242 7.64 7.64 0 0 1-1.392-1.733c-.146-.25-.015-.385.11-.51.112-.112.25-.292.375-.438.125-.146.167-.25.25-.417.083-.167.042-.313-.02-.438-.063-.125-.564-1.36-.773-1.863-.203-.49-.41-.423-.564-.431l-.48-.008c-.166 0-.437.062-.666.312-.23.25-.875.855-.875 2.084 0 1.23.896 2.418 1.021 2.585.125.166 1.764 2.694 4.274 3.777.597.258 1.064.412 1.428.528.6.191 1.146.164 1.578.1.481-.072 1.478-.604 1.687-1.188.209-.584.209-1.084.146-1.188-.062-.104-.229-.167-.479-.292z"/>
@@ -456,7 +476,7 @@
                                 Corrected Volume (Liters) <span class="text-red-500">*</span>
                             </label>
                             <div class="relative">
-                                <input type="number" step="0.01" name="volume_liters" value="{{ old('volume_liters', $event->volume_liters) }}" required
+                                <input type="number" step="0.01" min="0.01" max="50000" name="volume_liters" value="{{ old('volume_liters', $event->volume_liters) }}" required
                                        class="w-full pl-4 pr-10 py-2.5 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                                 <span class="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#7A7D78]">L</span>
                             </div>
@@ -465,12 +485,12 @@
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Field FFA %</label>
-                                <input type="number" step="0.01" name="field_ffa_percent" value="{{ old('field_ffa_percent', $event->field_ffa_percent) }}"
+                                <input type="number" step="0.01" min="0" max="100" name="field_ffa_percent" value="{{ old('field_ffa_percent', $event->field_ffa_percent) }}"
                                        class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Field MIU %</label>
-                                <input type="number" step="0.01" name="field_miu_percent" value="{{ old('field_miu_percent', $event->field_miu_percent) }}"
+                                <input type="number" step="0.01" min="0" max="100" name="field_miu_percent" value="{{ old('field_miu_percent', $event->field_miu_percent) }}"
                                        class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                         </div>
@@ -478,7 +498,7 @@
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Vendor Payment *</label>
-                                <input type="number" step="0.01" name="payment_amount" value="{{ old('payment_amount', $event->payment_amount) }}" required
+                                <input type="number" step="0.01" min="0" max="1000000" name="payment_amount" value="{{ old('payment_amount', $event->payment_amount) }}" required
                                        class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                             <div>
@@ -498,17 +518,17 @@
                             <div class="grid grid-cols-3 gap-2">
                                 <div>
                                     <label class="block text-[10px] text-[#7A7D78] mb-0.5">Dist (km)</label>
-                                    <input type="number" step="0.1" name="trip_distance_km" value="{{ old('trip_distance_km', $event->trip_distance_km) }}" placeholder="0.0"
+                                    <input type="number" step="0.1" min="0" max="10000" name="trip_distance_km" value="{{ old('trip_distance_km', $event->trip_distance_km) }}" placeholder="0.0"
                                            class="w-full px-2.5 py-1.5 rounded-xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                                 </div>
                                 <div>
                                     <label class="block text-[10px] text-[#7A7D78] mb-0.5">Fuel Cost</label>
-                                    <input type="number" step="0.01" name="fuel_trip_cost" value="{{ old('fuel_trip_cost', $event->fuel_trip_cost) }}" placeholder="0.00"
+                                    <input type="number" step="0.01" min="0" max="1000000" name="fuel_trip_cost" value="{{ old('fuel_trip_cost', $event->fuel_trip_cost) }}" placeholder="0.00"
                                            class="w-full px-2.5 py-1.5 rounded-xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                                 </div>
                                 <div>
                                     <label class="block text-[10px] text-[#7A7D78] mb-0.5">Col. Pay</label>
-                                    <input type="number" step="0.01" name="collector_pay" value="{{ old('collector_pay', $event->collector_pay) }}" placeholder="0.00"
+                                    <input type="number" step="0.01" min="0" max="1000000" name="collector_pay" value="{{ old('collector_pay', $event->collector_pay) }}" placeholder="0.00"
                                            class="w-full px-2.5 py-1.5 rounded-xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                                 </div>
                             </div>
@@ -550,6 +570,25 @@
                 btn.innerHTML = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg><span>Copied!</span>';
                 setTimeout(() => { btn.innerHTML = prev; }, 1800);
             });
+            logReceiptDispatch('clipboard');
+        }
+
+        function logReceiptDispatch(channel) {
+            fetch("{{ route('admin.events.receipt-dispatched', $event) }}", {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': "{{ csrf_token() }}",
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ channel })
+            }).then((r) => r.ok ? r.json() : null).then((data) => {
+                const el = document.getElementById('receipt-audit-status');
+                if (data && data.timestamp && el) {
+                    el.textContent = `Last Dispatched: ${data.timestamp} (Logged in Audit Trail)`;
+                    el.classList.remove('hidden');
+                }
+            }).catch(() => {});
         }
     </script>
 @endsection

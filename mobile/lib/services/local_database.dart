@@ -26,7 +26,7 @@ class LocalDatabase {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE local_vendors (
@@ -36,6 +36,7 @@ class LocalDatabase {
               tier TEXT NOT NULL,
               address TEXT,
               area_zone TEXT,
+              assigned_collector_id INTEGER,
               gps_lat REAL NOT NULL,
               gps_lng REAL NOT NULL,
               mou_status TEXT NOT NULL,
@@ -63,6 +64,7 @@ class LocalDatabase {
           await db.execute('''
             CREATE TABLE offline_collections (
               client_event_uuid TEXT PRIMARY KEY,
+              collector_id INTEGER,
               vendor_id INTEGER NOT NULL,
               vendor_name TEXT NOT NULL,
               vendor_tier TEXT NOT NULL,
@@ -93,6 +95,8 @@ class LocalDatabase {
               server_event_id INTEGER,
               gps_mismatch_flag INTEGER NOT NULL DEFAULT 0,
               container_mismatch_flag INTEGER NOT NULL DEFAULT 0,
+              container_overload_flag INTEGER NOT NULL DEFAULT 0,
+              inactive_container_flag INTEGER NOT NULL DEFAULT 0,
               volume_above_expected_flag INTEGER NOT NULL DEFAULT 0
             )
           ''');
@@ -143,6 +147,19 @@ class LocalDatabase {
               'ALTER TABLE offline_collections ADD COLUMN volume_above_expected_flag INTEGER NOT NULL DEFAULT 0',
             ];
             for (final sql in altersV3) {
+              try {
+                await db.execute(sql);
+              } catch (_) {}
+            }
+          }
+          if (oldVersion < 4) {
+            const altersV4 = [
+              'ALTER TABLE local_vendors ADD COLUMN assigned_collector_id INTEGER',
+              'ALTER TABLE offline_collections ADD COLUMN collector_id INTEGER',
+              'ALTER TABLE offline_collections ADD COLUMN container_overload_flag INTEGER NOT NULL DEFAULT 0',
+              'ALTER TABLE offline_collections ADD COLUMN inactive_container_flag INTEGER NOT NULL DEFAULT 0',
+            ];
+            for (final sql in altersV4) {
               try {
                 await db.execute(sql);
               } catch (_) {}
@@ -209,7 +226,7 @@ class LocalDatabase {
       'local_vendors',
       where: whereParts.isEmpty ? null : whereParts.join(' AND '),
       whereArgs: args.isEmpty ? null : args,
-      orderBy: 'name ASC',
+      orderBy: 'assigned_collector_id DESC, name ASC',
     );
     return rows.map(LocalVendor.fromDb).toList();
   }
@@ -267,18 +284,28 @@ class LocalDatabase {
     });
   }
 
-  Future<List<OfflineCollection>> getCollections({bool onlyPending = false}) async {
+  Future<List<OfflineCollection>> getCollections({
+    bool onlyPending = false,
+    int? collectorId,
+  }) async {
     final db = await database;
-    final rows = onlyPending
-        ? await db.query(
-            'offline_collections',
-            where: "sync_status != 'completed'",
-            orderBy: 'collected_at ASC', // FIFO for sync
-          )
-        : await db.query(
-            'offline_collections',
-            orderBy: 'collected_at DESC',
-          );
+    final whereParts = <String>[];
+    final args = <Object?>[];
+
+    if (onlyPending) {
+      whereParts.add("sync_status != 'completed'");
+    }
+    if (collectorId != null) {
+      whereParts.add('(collector_id = ? OR collector_id IS NULL)');
+      args.add(collectorId);
+    }
+
+    final rows = await db.query(
+      'offline_collections',
+      where: whereParts.isEmpty ? null : whereParts.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: onlyPending ? 'collected_at ASC' : 'collected_at DESC',
+    );
 
     final List<OfflineCollection> result = [];
     for (final row in rows) {
@@ -327,6 +354,8 @@ class LocalDatabase {
     required String syncedAt,
     required bool gpsMismatchFlag,
     required bool containerMismatchFlag,
+    bool containerOverloadFlag = false,
+    bool inactiveContainerFlag = false,
     bool volumeAboveExpectedFlag = false,
   }) async {
     final db = await database;
@@ -339,6 +368,8 @@ class LocalDatabase {
         'synced_at': syncedAt,
         'gps_mismatch_flag': gpsMismatchFlag ? 1 : 0,
         'container_mismatch_flag': containerMismatchFlag ? 1 : 0,
+        'container_overload_flag': containerOverloadFlag ? 1 : 0,
+        'inactive_container_flag': inactiveContainerFlag ? 1 : 0,
         'volume_above_expected_flag': volumeAboveExpectedFlag ? 1 : 0,
       },
       where: 'client_event_uuid = ?',
@@ -386,19 +417,57 @@ class LocalDatabase {
     );
   }
 
-  Future<({int pendingEvents, int pendingPhotos, int todayCount, double todayLiters})> getDashboardStats() async {
+  /// Discard ONLY rejected local drafts that never reached the server.
+  Future<bool> discardFailedUnsyncedDraft(String clientEventUuid) async {
     final db = await database;
+    return db.transaction((txn) async {
+      final rows = await txn.query(
+        'offline_collections',
+        where: 'client_event_uuid = ? AND server_event_id IS NULL AND sync_status = ?',
+        whereArgs: [clientEventUuid, 'failed'],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      await txn.delete('offline_photos', where: 'client_event_uuid = ?', whereArgs: [clientEventUuid]);
+      await txn.delete('offline_collections', where: 'client_event_uuid = ?', whereArgs: [clientEventUuid]);
+      return true;
+    });
+  }
+
+  Future<List<String>> getOldUploadedPhotoPaths({int olderThanDays = 30}) async {
+    final db = await database;
+    final cutoff = DateTime.now().toUtc().subtract(Duration(days: olderThanDays)).toIso8601String();
+    final rows = await db.rawQuery('''
+      SELECT p.local_file_path
+      FROM offline_photos p
+      INNER JOIN offline_collections c ON c.client_event_uuid = p.client_event_uuid
+      WHERE p.upload_status = 'uploaded'
+        AND c.sync_status = 'completed'
+        AND p.captured_at < ?
+    ''', [cutoff]);
+    return rows.map((r) => r['local_file_path'] as String).toList();
+  }
+
+  Future<({int pendingEvents, int pendingPhotos, int todayCount, double todayLiters})> getDashboardStats({
+    int? collectorId,
+  }) async {
+    final db = await database;
+    final collectorFilter = collectorId != null ? ' AND (collector_id = ? OR collector_id IS NULL)' : '';
+    final collectorArgs = collectorId != null ? <Object?>[collectorId] : <Object?>[];
+
     final pendingEventsRows = await db.rawQuery(
-      "SELECT COUNT(*) AS cnt FROM offline_collections WHERE sync_status != 'completed'",
+      "SELECT COUNT(*) AS cnt FROM offline_collections WHERE sync_status != 'completed'$collectorFilter",
+      collectorArgs,
     );
     final pendingPhotoRows = await db.rawQuery(
-      "SELECT COUNT(*) AS cnt FROM offline_photos WHERE upload_status != 'uploaded'",
+      "SELECT COUNT(*) AS cnt FROM offline_photos p INNER JOIN offline_collections c ON c.client_event_uuid = p.client_event_uuid WHERE p.upload_status != 'uploaded'${collectorId != null ? ' AND (c.collector_id = ? OR c.collector_id IS NULL)' : ''}",
+      collectorArgs,
     );
 
     final todayPrefix = DateTime.now().toUtc().toIso8601String().substring(0, 10);
     final todayRows = await db.rawQuery(
-      'SELECT COUNT(*) AS cnt, COALESCE(SUM(volume_liters), 0) AS vol FROM offline_collections WHERE collected_at LIKE ?',
-      ['$todayPrefix%'],
+      "SELECT COUNT(*) AS cnt, COALESCE(SUM(volume_liters), 0) AS vol FROM offline_collections WHERE collected_at LIKE ?$collectorFilter",
+      ['$todayPrefix%', ...collectorArgs],
     );
 
     return (

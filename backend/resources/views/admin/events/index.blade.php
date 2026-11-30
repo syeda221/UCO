@@ -92,6 +92,8 @@
                 <option value="above_expected" @selected(request('flag') === 'above_expected')>Above Expected Volume</option>
                 <option value="manual_fallback" @selected(request('flag') === 'manual_fallback')>Manual QR Fallback</option>
                 <option value="container_mismatch" @selected(request('flag') === 'container_mismatch')>Container Mismatch</option>
+                <option value="container_overload" @selected(request('flag') === 'container_overload')>Over Container Capacity</option>
+                <option value="inactive_container" @selected(request('flag') === 'inactive_container')>Damaged / Retired QR</option>
                 <option value="mock_gps" @selected(request('flag') === 'mock_gps')>Mock GPS Detected</option>
             </select>
 
@@ -193,10 +195,16 @@
                                         @if($evt->container_mismatch_flag)
                                             <x-admin.badge tone="red">Container Mismatch</x-admin.badge>
                                         @endif
+                                        @if($evt->container_overload_flag)
+                                            <x-admin.badge tone="amber">Over Capacity</x-admin.badge>
+                                        @endif
+                                        @if($evt->inactive_container_flag)
+                                            <x-admin.badge tone="red">Damaged / Retired QR</x-admin.badge>
+                                        @endif
                                         @if($evt->gps_is_mocked)
                                             <x-admin.badge tone="red">Mock GPS</x-admin.badge>
                                         @endif
-                                        @if(!$evt->supersededBy && !$evt->gps_mismatch_flag && !$evt->volume_above_expected_flag && !$evt->container_mismatch_flag && !$evt->gps_is_mocked && $evt->scan_method === 'qr_scan')
+                                        @if(!$evt->supersededBy && !$evt->gps_mismatch_flag && !$evt->volume_above_expected_flag && !$evt->container_mismatch_flag && !$evt->container_overload_flag && !$evt->inactive_container_flag && !$evt->gps_is_mocked && $evt->scan_method === 'qr_scan')
                                             <x-admin.badge tone="volt" :dot="true">Verified</x-admin.badge>
                                         @endif
                                         @if($evt->receipt_channel && $evt->receipt_channel !== 'none')

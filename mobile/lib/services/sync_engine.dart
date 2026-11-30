@@ -7,6 +7,7 @@ import 'package:workmanager/workmanager.dart';
 import '../core/config.dart';
 import 'api_client.dart';
 import 'local_database.dart';
+import 'photo_service.dart';
 
 const String ucoBackgroundSyncTask = 'uco_periodic_offline_sync';
 
@@ -35,14 +36,19 @@ class SyncResult {
 }
 
 class SyncEngine extends ChangeNotifier {
-  SyncEngine({LocalDatabase? db, ApiClient? api})
-      : _db = db ?? LocalDatabase.instance,
-        _api = api ?? ApiClient();
+  SyncEngine({
+    LocalDatabase? db,
+    ApiClient? api,
+    Future<int?> Function()? collectorIdProvider,
+  })  : _db = db ?? LocalDatabase.instance,
+        _api = api ?? ApiClient(),
+        _collectorIdProvider = collectorIdProvider ?? AppConfig.getCollectorId;
 
   static final SyncEngine instance = SyncEngine();
 
   final LocalDatabase _db;
   final ApiClient _api;
+  final Future<int?> Function() _collectorIdProvider;
 
   bool _isSyncing = false;
   bool _isOnline = true;
@@ -124,7 +130,11 @@ class SyncEngine extends ChangeNotifier {
     String? authError;
 
     try {
-      final pending = await _db.getCollections(onlyPending: true);
+      final currentCollectorId = await _collectorIdProvider();
+      final pending = await _db.getCollections(
+        onlyPending: true,
+        collectorId: currentCollectorId,
+      );
 
       for (final item in pending) {
         try {
@@ -139,6 +149,8 @@ class SyncEngine extends ChangeNotifier {
               syncedAt: (eventData['synced_at'] as String?) ?? DateTime.now().toUtc().toIso8601String(),
               gpsMismatchFlag: (eventData['gps_mismatch_flag'] as bool?) ?? false,
               containerMismatchFlag: (eventData['container_mismatch_flag'] as bool?) ?? false,
+              containerOverloadFlag: (eventData['container_overload_flag'] as bool?) ?? false,
+              inactiveContainerFlag: (eventData['inactive_container_flag'] as bool?) ?? false,
               volumeAboveExpectedFlag: (eventData['volume_above_expected_flag'] as bool?) ?? false,
             );
           }
@@ -188,6 +200,15 @@ class SyncEngine extends ChangeNotifier {
           await _db.markCollectionFailed(item.clientEventUuid, _friendlyError(e));
           failed++;
         }
+      }
+
+      if (synced > 0) {
+        try {
+          final oldPaths = await _db.getOldUploadedPhotoPaths(olderThanDays: 30);
+          if (oldPaths.isNotEmpty) {
+            await PhotoService().pruneUploadedPhotoFiles(oldPaths);
+          }
+        } catch (_) {}
       }
     } finally {
       _isSyncing = false;
