@@ -348,27 +348,15 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Qualiplast Container Tier</label>
-                        <input type="text" name="qualiplast_tier" id="vendor_qualiplast_tier" list="qualiplast-tier-options"
-                               value="{{ old('qualiplast_tier', $vendor->qualiplast_tier) }}"
-                               placeholder="e.g. 20L Jerrycan / 50L Drum"
-                               class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
-                        <datalist id="qualiplast-tier-options">
-                            <option value="10L Jerrycan">
-                            <option value="15L Jerrycan">
-                            <option value="20L Jerrycan">
-                            <option value="25L Jerrycan">
-                            <option value="50L Drum">
-                            <option value="200L Steel Drum">
-                        </datalist>
-                        <div class="flex flex-wrap gap-1 mt-1.5">
-                            @foreach(['10L Jerrycan', '20L Jerrycan', '25L Jerrycan', '50L Drum', '200L Steel Drum'] as $presetTier)
-                                <button type="button"
-                                        onclick="document.getElementById('vendor_qualiplast_tier').value='{{ $presetTier }}'"
-                                        class="px-2 py-0.5 rounded-full bg-white border border-[#E6E7E3] text-[10px] font-bold text-[#5D5F5B] hover:bg-[#B6F500] hover:text-[#141513] hover:border-[#B6F500] transition">
-                                    {{ str_replace(' Steel Drum', 'L Drum', str_replace(' Jerrycan', '', $presetTier)) }}
-                                </button>
+                        <select name="qualiplast_tier" id="vendor_qualiplast_tier"
+                                class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                            <option value="">Not specified (derive from QR)</option>
+                            @foreach(\App\Models\Container::STANDARD_TIERS as $tierLabel => $tierCap)
+                                <option value="{{ $tierLabel }}" @selected(old('qualiplast_tier', $vendor->qualiplast_tier) === $tierLabel)>
+                                    {{ $tierLabel }}
+                                </option>
                             @endforeach
-                        </div>
+                        </select>
                     </div>
                 </div>
             </div>

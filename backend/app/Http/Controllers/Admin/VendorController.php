@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Container;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
 use App\Services\AuditService;
@@ -359,7 +360,7 @@ class VendorController extends Controller
             'gps_lng' => ['required', 'numeric', 'between:-180,180'],
             'mou_status' => ['required', Rule::in(Vendor::MOU_STATUSES)],
             'mou_expiry_date' => ['nullable', 'date'],
-            'qualiplast_tier' => ['nullable', 'string', 'max:60'],
+            'qualiplast_tier' => ['nullable', 'string', 'max:60', Rule::in(array_keys(Container::STANDARD_TIERS))],
             'expected_monthly_volume' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'expected_volume_unit' => ['nullable', Rule::in(Vendor::VOLUME_UNITS)],
             'produces_10_plus_tonnes_monthly' => ['nullable', 'boolean'],

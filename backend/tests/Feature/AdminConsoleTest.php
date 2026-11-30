@@ -458,6 +458,17 @@ class AdminConsoleTest extends TestCase
             ->assertSee('value="50L Drum"', false)
             ->assertSee('value="QP-50L"', false);
 
+        // Reject arbitrary free-text Qualiplast tier on vendor
+        $this->actingAs($admin)->post(route('admin.vendors.store'), [
+            'vendor_code' => 'VND-BADTIER',
+            'name' => 'Bad Tier Vendor',
+            'tier' => 'street',
+            'gps_lat' => 5.6698,
+            'gps_lng' => -0.0166,
+            'mou_status' => 'loi',
+            'qualiplast_tier' => 'random-free-text',
+        ])->assertSessionHasErrors('qualiplast_tier');
+
         $event = CollectionEvent::create([
             'client_event_uuid' => (string) Str::uuid(),
             'vendor_id' => $vendor->id,

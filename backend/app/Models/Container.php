@@ -13,6 +13,15 @@ class Container extends Model
 
     public const STATUSES = ['active', 'damaged', 'retired'];
 
+    public const STANDARD_TIERS = [
+        '10L Jerrycan' => 10,
+        '15L Jerrycan' => 15,
+        '20L Jerrycan' => 20,
+        '25L Jerrycan' => 25,
+        '50L Drum' => 50,
+        '200L Steel Drum' => 200,
+    ];
+
     protected $fillable = [
         'qr_code',
         'qualiplast_tier',
