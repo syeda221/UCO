@@ -502,7 +502,9 @@ class AdminConsoleTest extends TestCase
             ->get(route('admin.events.show', $event))
             ->assertStatus(200)
             ->assertSee('whatsapp')
-            ->assertSee('12.4');
+            ->assertSee('12.4')
+            ->assertSee('Send via WhatsApp (Free)')
+            ->assertSee('https://wa.me/');
 
         $this->actingAs($admin)
             ->post(route('admin.events.correction', $event), [

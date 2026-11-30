@@ -25,7 +25,7 @@ class CollectionEventController extends Controller
     {
         $query = CollectionEvent::with([
             'vendor:id,vendor_code,name,tier,gps_lat,gps_lng',
-            'collector:id,name',
+            'collector:id,name,assigned_area',
             'container:id,qr_code,qualiplast_tier',
             'photos:id,collection_event_id,photo_type,sha256_hash',
             'supersededBy:id,supersedes_event_id',
@@ -35,7 +35,11 @@ class CollectionEventController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('client_event_uuid', 'like', "%{$search}%")
                     ->orWhereHas('vendor', fn ($vq) => $vq->where('name', 'like', "%{$search}%")->orWhere('vendor_code', 'like', "%{$search}%"))
+                    ->orWhereHas('collector', fn ($uq) => $uq->where('name', 'like', "%{$search}%"))
                     ->orWhereHas('container', fn ($cq) => $cq->where('qr_code', 'like', "%{$search}%"));
+                if (ctype_digit(ltrim($search, '#'))) {
+                    $q->orWhere('id', (int) ltrim($search, '#'));
+                }
             });
         }
 

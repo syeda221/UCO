@@ -10,9 +10,15 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="bg-[#F5F5F3] text-[#141513] min-h-screen antialiased">
-    <div class="flex min-h-screen">
+    <div class="flex min-h-screen overflow-x-hidden">
+        <!-- Mobile Sidebar Backdrop -->
+        <div id="admin-sidebar-backdrop"
+             onclick="toggleAdminSidebar(false)"
+             class="fixed inset-0 bg-[#141513]/40 z-30 hidden lg:hidden"></div>
+
         <!-- Stitch-Aligned Left Sidebar -->
-        <aside class="w-68 bg-white border-r border-[#E6E7E3] flex flex-col justify-between p-5 shrink-0 shadow-[0_1px_12px_rgba(26,28,25,0.04)]">
+        <aside id="admin-sidebar"
+               class="fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-[#E6E7E3] flex flex-col justify-between p-5 shrink-0 shadow-[0_1px_12px_rgba(26,28,25,0.04)] -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200">
             <div>
                 <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 px-2 py-2 mb-7 group">
                     <div class="w-11 h-11 rounded-2xl bg-[#1A1C19] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
@@ -129,14 +135,24 @@
 
         <!-- Main Area -->
         <div class="flex-1 flex flex-col min-w-0">
-            <header class="px-8 py-5 flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E7E3] bg-white/80 backdrop-blur-sm">
-                <h1 class="font-display font-extrabold text-xl text-[#141513]">@yield('heading', 'Overview')</h1>
+            <header class="px-5 lg:px-7 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E7E3] bg-white/85 backdrop-blur-sm">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button type="button"
+                            onclick="toggleAdminSidebar()"
+                            aria-label="Open menu"
+                            class="lg:hidden w-9 h-9 rounded-xl bg-[#F5F5F3] text-[#141513] flex items-center justify-center border border-[#E6E7E3] hover:bg-[#B6F500] transition">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+                        </svg>
+                    </button>
+                    <h1 class="font-display font-extrabold text-xl text-[#141513] truncate">@yield('heading', 'Overview')</h1>
+                </div>
                 <div class="flex flex-wrap items-center gap-3">
                     @yield('header_actions')
                 </div>
             </header>
 
-            <main class="p-8 flex-1">
+            <main class="p-5 lg:p-7 flex-1 min-w-0">
                 @if(session('success'))
                     <div class="mb-6 px-5 py-3.5 rounded-2xl bg-[#1A1C19] text-white text-sm flex items-center gap-3 shadow-sm">
                         <span class="w-7 h-7 rounded-xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
@@ -166,5 +182,17 @@
             </main>
         </div>
     </div>
+
+    <script>
+        function toggleAdminSidebar(forceOpen) {
+            const sidebar = document.getElementById('admin-sidebar');
+            const backdrop = document.getElementById('admin-sidebar-backdrop');
+            if (!sidebar || !backdrop) return;
+            const isCurrentlyClosed = sidebar.classList.contains('-translate-x-full');
+            const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isCurrentlyClosed;
+            sidebar.classList.toggle('-translate-x-full', !shouldOpen);
+            backdrop.classList.toggle('hidden', !shouldOpen);
+        }
+    </script>
 </body>
 </html>

@@ -40,39 +40,53 @@
         </x-admin.kpi-card>
     </div>
 
-    <!-- Search & Full Scope Filters -->
-    <form method="GET" action="{{ route('admin.events.index') }}" class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 space-y-3 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
-        <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
-            <div class="relative md:col-span-2">
+    <!-- Search & Balanced Full Scope Filters -->
+    <form method="GET" action="{{ route('admin.events.index') }}"
+          class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 space-y-3 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
+        <div class="flex flex-wrap gap-3 items-center">
+            <div class="relative flex-1 min-w-[240px]">
                 <svg class="w-4 h-4 text-[#7A7D78] absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                     <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="UUID, vendor, QR..."
-                       class="w-full pl-10 pr-4 py-2 rounded-full bg-[#F5F5F3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                <input type="text" name="search" value="{{ request('search') }}"
+                       placeholder="Search event ID, UUID, vendor name/code, collector, or QR..."
+                       class="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#F5F5F3] border border-transparent focus:border-[#B6F500] focus:bg-white text-xs focus:outline-none transition">
             </div>
 
-            <select name="vendor_id" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <div class="flex items-center gap-2.5 shrink-0">
+                <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95 transition">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
+                    <span>Apply Filters</span>
+                </button>
+                @if(request()->hasAny(['search', 'vendor_id', 'collector_id', 'device', 'flag', 'date_from', 'date_to']))
+                    <a href="{{ route('admin.events.index') }}" class="px-3 py-2 text-xs font-bold text-[#5D5F5B] hover:text-[#141513] underline">Reset</a>
+                @endif
+            </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2.5 border-t border-[#F0F1EE]">
+            <select name="vendor_id" class="w-full px-3 py-2 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                 <option value="">All Vendors</option>
                 @foreach($vendors as $v)
                     <option value="{{ $v->id }}" @selected((string) request('vendor_id') === (string) $v->id)>{{ $v->vendor_code }} — {{ $v->name }}</option>
                 @endforeach
             </select>
 
-            <select name="collector_id" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <select name="collector_id" class="w-full px-3 py-2 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                 <option value="">All Collectors</option>
                 @foreach($collectors as $c)
                     <option value="{{ $c->id }}" @selected((string) request('collector_id') === (string) $c->id)>{{ $c->name }}</option>
                 @endforeach
             </select>
 
-            <select name="device" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
-                <option value="">All Testing Devices</option>
+            <select name="device" class="w-full px-3 py-2 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                <option value="">All Devices</option>
                 @foreach(\App\Models\CollectionEvent::DEVICE_TYPES as $dev)
                     <option value="{{ $dev }}" @selected(request('device') === $dev)>{{ ucwords(str_replace('_', ' ', $dev)) }}</option>
                 @endforeach
             </select>
 
-            <select name="flag" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <select name="flag" class="w-full px-3 py-2 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                 <option value="">All Flags</option>
                 <option value="gps_mismatch" @selected(request('flag') === 'gps_mismatch')>GPS Mismatch (200m+)</option>
                 <option value="above_expected" @selected(request('flag') === 'above_expected')>Above Expected Volume</option>
@@ -80,24 +94,18 @@
                 <option value="container_mismatch" @selected(request('flag') === 'container_mismatch')>Container Mismatch</option>
                 <option value="mock_gps" @selected(request('flag') === 'mock_gps')>Mock GPS Detected</option>
             </select>
-        </div>
 
-        <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-2 text-xs text-[#7A7D78]">
-                <span class="font-semibold">From:</span>
-                <input type="date" name="date_from" value="{{ request('date_from') }}" class="px-3 py-1.5 rounded-full bg-[#F5F5F3] text-xs text-[#141513]">
+            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70">
+                <span class="text-[11px] font-semibold text-[#7A7D78] shrink-0">From</span>
+                <input type="date" name="date_from" value="{{ request('date_from') }}"
+                       class="w-full bg-transparent text-xs text-[#141513] focus:outline-none min-w-0">
             </div>
-            <div class="flex items-center gap-2 text-xs text-[#7A7D78]">
-                <span class="font-semibold">To:</span>
-                <input type="date" name="date_to" value="{{ request('date_to') }}" class="px-3 py-1.5 rounded-full bg-[#F5F5F3] text-xs text-[#141513]">
+
+            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70">
+                <span class="text-[11px] font-semibold text-[#7A7D78] shrink-0">To</span>
+                <input type="date" name="date_to" value="{{ request('date_to') }}"
+                       class="w-full bg-transparent text-xs text-[#141513] focus:outline-none min-w-0">
             </div>
-            <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
-                <span>Apply Filters</span>
-            </button>
-            @if(request()->hasAny(['search', 'vendor_id', 'collector_id', 'device', 'flag', 'date_from', 'date_to']))
-                <a href="{{ route('admin.events.index') }}" class="text-xs font-bold text-[#5D5F5B] underline">Reset</a>
-            @endif
         </div>
     </form>
 
@@ -109,50 +117,65 @@
         @else
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="text-xs uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
+                    <thead class="text-[11px] uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
                         <tr>
-                            <th class="py-3 px-3 rounded-l-xl">ID / UUID</th>
-                            <th class="py-3 px-3">Collected At</th>
-                            <th class="py-3 px-3">Collector</th>
-                            <th class="py-3 px-3">Vendor</th>
-                            <th class="py-3 px-3">Container QR</th>
-                            <th class="py-3 px-3">Volume (L / kg)</th>
-                            <th class="py-3 px-3">FFA / Device</th>
-                            <th class="py-3 px-3">Payment</th>
-                            <th class="py-3 px-3">Flags &amp; Status</th>
-                            <th class="py-3 px-3 rounded-r-xl text-right">Inspect</th>
+                            <th class="py-3 px-3 rounded-l-xl whitespace-nowrap">Event &amp; Time</th>
+                            <th class="py-3 px-3 whitespace-nowrap">Vendor</th>
+                            <th class="py-3 px-3 whitespace-nowrap">Collector</th>
+                            <th class="py-3 px-3 whitespace-nowrap">Container QR</th>
+                            <th class="py-3 px-3 whitespace-nowrap">Volume</th>
+                            <th class="py-3 px-3 whitespace-nowrap">FFA / Device</th>
+                            <th class="py-3 px-3 whitespace-nowrap">Payment</th>
+                            <th class="py-3 px-3 whitespace-nowrap">Flags &amp; Receipt</th>
+                            <th class="py-3 px-3 rounded-r-xl text-right whitespace-nowrap">Inspect</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#F0F1EE]">
                         @foreach($events as $evt)
-                            <tr class="hover:bg-[#F5F5F3]/60 transition {{ $evt->supersededBy ? 'opacity-60 bg-[#F9F9F7]' : '' }}">
-                                <td class="py-3.5 px-3">
-                                    <div class="font-mono text-xs font-bold">#{{ $evt->id }}</div>
-                                    <div class="font-mono text-[10px] text-[#7A7D78]">{{ \Illuminate\Support\Str::limit($evt->client_event_uuid, 12) }}</div>
+                            <tr class="hover:bg-[#F5F5F3]/60 transition align-middle {{ $evt->supersededBy ? 'opacity-60 bg-[#F9F9F7]' : '' }}">
+                                <td class="py-3.5 px-3 whitespace-nowrap">
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-mono text-xs font-bold text-[#141513]">#{{ $evt->id }}</span>
+                                        <span class="font-mono text-[10px] text-[#7A7D78] bg-[#F5F5F3] px-1.5 py-0.5 rounded-md"
+                                              title="{{ $evt->client_event_uuid }}">
+                                            {{ substr($evt->client_event_uuid, 0, 8) }}
+                                        </span>
+                                    </div>
+                                    <div class="text-[11px] text-[#5D5F5B] mt-1">
+                                        {{ $evt->collected_at?->format('d M Y, H:i') }}
+                                    </div>
                                 </td>
-                                <td class="py-3.5 px-3 text-xs whitespace-nowrap">{{ $evt->collected_at?->format('d M Y, H:i') }}</td>
-                                <td class="py-3.5 px-3 text-xs font-semibold">{{ $evt->collector?->name }}</td>
-                                <td class="py-3.5 px-3">
+                                <td class="py-3.5 px-3 whitespace-nowrap">
                                     <div class="font-bold text-xs text-[#141513]">{{ $evt->vendor?->name }}</div>
-                                    <div class="text-[11px] text-[#7A7D78]">{{ $evt->vendor?->vendor_code }}</div>
+                                    <div class="text-[11px] font-mono text-[#7A7D78]">{{ $evt->vendor?->vendor_code }}</div>
                                 </td>
-                                <td class="py-3.5 px-3 font-mono text-xs">
-                                    <span class="px-2 py-1 rounded-lg bg-[#F5F5F3] font-semibold">{{ $evt->container?->qr_code }}</span>
+                                <td class="py-3.5 px-3 text-xs whitespace-nowrap">
+                                    <div class="font-semibold text-[#141513]">{{ $evt->collector?->name }}</div>
+                                    @if($evt->collector?->assigned_area)
+                                        <div class="text-[11px] text-[#7A7D78]">{{ $evt->collector->assigned_area }}</div>
+                                    @endif
                                 </td>
-                                <td class="py-3.5 px-3">
+                                <td class="py-3.5 px-3 font-mono text-xs whitespace-nowrap">
+                                    <span class="inline-block px-2.5 py-1 rounded-lg bg-[#F5F5F3] border border-[#E6E7E3] font-bold text-[#141513]">
+                                        {{ $evt->container?->qr_code }}
+                                    </span>
+                                </td>
+                                <td class="py-3.5 px-3 whitespace-nowrap">
                                     <div class="font-bold text-[#141513]">{{ number_format($evt->volume_liters, 1) }} L</div>
                                     <div class="text-[11px] text-[#7A7D78]">~{{ number_format($evt->computedKg(), 1) }} kg</div>
                                 </td>
-                                <td class="py-3.5 px-3 text-xs">
-                                    {{ $evt->field_ffa_percent !== null ? $evt->field_ffa_percent . '%' : 'N/A' }}
-                                    <div class="text-[11px] text-[#7A7D78]">{{ str_replace('_', ' ', $evt->field_device_type) }}</div>
+                                <td class="py-3.5 px-3 text-xs whitespace-nowrap">
+                                    <div class="font-semibold text-[#141513]">
+                                        {{ $evt->field_ffa_percent !== null ? $evt->field_ffa_percent . '% FFA' : 'N/A' }}
+                                    </div>
+                                    <div class="text-[11px] text-[#7A7D78] capitalize">{{ str_replace('_', ' ', $evt->field_device_type) }}</div>
                                 </td>
-                                <td class="py-3.5 px-3 text-xs">
-                                    <div class="font-semibold">{{ number_format($evt->payment_amount, 2) }}</div>
-                                    <div class="text-[11px] text-[#7A7D78] uppercase">{{ $evt->payment_method }}</div>
+                                <td class="py-3.5 px-3 text-xs whitespace-nowrap">
+                                    <div class="font-bold text-[#141513]">{{ number_format($evt->payment_amount, 2) }}</div>
+                                    <div class="text-[10px] font-bold text-[#7A7D78] uppercase">{{ $evt->payment_method }}</div>
                                 </td>
                                 <td class="py-3.5 px-3">
-                                    <div class="flex flex-wrap gap-1">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         @if($evt->supersededBy)
                                             <x-admin.badge tone="neutral">Superseded</x-admin.badge>
                                         @elseif($evt->supersedes_event_id)
@@ -176,12 +199,16 @@
                                         @if(!$evt->supersededBy && !$evt->gps_mismatch_flag && !$evt->volume_above_expected_flag && !$evt->container_mismatch_flag && !$evt->gps_is_mocked && $evt->scan_method === 'qr_scan')
                                             <x-admin.badge tone="volt" :dot="true">Verified</x-admin.badge>
                                         @endif
+                                        @if($evt->receipt_channel && $evt->receipt_channel !== 'none')
+                                            <x-admin.badge tone="neutral" class="uppercase">{{ $evt->receipt_channel }}</x-admin.badge>
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-3 text-right whitespace-nowrap">
                                     <a href="{{ route('admin.events.show', $evt) }}"
-                                       class="inline-flex items-center px-3 py-1.5 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">
-                                        Inspect ({{ $evt->photos->count() }})
+                                       class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">
+                                        <span>Inspect</span>
+                                        <span class="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px]">{{ $evt->photos->count() }}</span>
                                     </a>
                                 </td>
                             </tr>

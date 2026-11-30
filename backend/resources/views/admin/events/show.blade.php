@@ -105,6 +105,59 @@
                         <span class="font-semibold uppercase">{{ $event->receipt_channel ?: 'Pending / Not logged' }}</span>
                     </div>
                 </div>
+
+                @php
+                    $primaryContact = $event->vendor?->contact_chain_json[0] ?? null;
+                    $rawPhone = trim((string) ($primaryContact['phone'] ?? ''));
+                    $intlDigits = null;
+                    if (str_starts_with($rawPhone, '+')) {
+                        $intlDigits = preg_replace('/\D+/', '', $rawPhone);
+                    } elseif (str_starts_with($rawPhone, '00')) {
+                        $intlDigits = preg_replace('/\D+/', '', substr($rawPhone, 2));
+                    }
+                    $waReceiptText = implode("\n", [
+                        'UCO Trace — Collection Delivery Receipt',
+                        'Event: #' . $event->id . ' (' . substr($event->client_event_uuid, 0, 8) . ')',
+                        'Vendor: ' . ($event->vendor?->name ?? 'N/A') . ' (' . ($event->vendor?->vendor_code ?? '') . ')',
+                        'Collector: ' . ($event->collector?->name ?? 'N/A'),
+                        'Container QR: ' . ($event->container?->qr_code ?? 'N/A'),
+                        'Volume: ' . number_format($event->volume_liters, 1) . ' L (~' . number_format($event->computedKg(), 1) . ' kg)',
+                        'Field FFA: ' . ($event->field_ffa_percent !== null ? $event->field_ffa_percent . '%' : 'N/A') . ' (' . str_replace('_', ' ', $event->field_device_type) . ')',
+                        'Payment: ' . number_format($event->payment_amount, 2) . ' (' . strtoupper($event->payment_method) . ')',
+                        'Date: ' . ($event->collected_at?->format('d M Y, H:i') ?? 'N/A'),
+                    ]);
+                    $waUrl = ($intlDigits && strlen($intlDigits) >= 8)
+                        ? 'https://wa.me/' . $intlDigits . '?text=' . rawurlencode($waReceiptText)
+                        : 'https://wa.me/?text=' . rawurlencode($waReceiptText);
+                @endphp
+
+                <div class="mt-5 pt-4 border-t border-[#E6E7E3] flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs">
+                        <div class="font-bold text-[#141513]">Vendor Confirmation Receipt (Free WhatsApp / Copy)</div>
+                        <div class="text-[11px] text-[#7A7D78]">
+                            @if($rawPhone)
+                                Primary Contact: {{ $primaryContact['name'] ?? 'Vendor' }} ({{ $rawPhone }})
+                            @else
+                                Opens WhatsApp Web/App with pre-filled pickup details (zero API cost).
+                            @endif
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="{{ $waUrl }}" target="_blank" rel="noopener"
+                           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition shadow-sm">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                            </svg>
+                            <span>Send via WhatsApp (Free)</span>
+                        </a>
+                        <button type="button"
+                                onclick="copyVendorReceipt(this)"
+                                data-receipt="{{ $waReceiptText }}"
+                                class="px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-90 transition">
+                            Copy Receipt
+                        </button>
+                    </div>
+                </div>
             </x-admin.panel>
 
             <!-- GPS Comparison Card -->
@@ -184,29 +237,29 @@
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Corrected Volume (Liters) *</label>
                             <input type="number" step="0.01" name="volume_liters" value="{{ old('volume_liters', $event->volume_liters) }}" required
-                                   class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                                   class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                         </div>
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Field FFA %</label>
                                 <input type="number" step="0.01" name="field_ffa_percent" value="{{ old('field_ffa_percent', $event->field_ffa_percent) }}"
-                                       class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                                       class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Field MIU %</label>
                                 <input type="number" step="0.01" name="field_miu_percent" value="{{ old('field_miu_percent', $event->field_miu_percent) }}"
-                                       class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                                       class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                         </div>
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Vendor Payment *</label>
                                 <input type="number" step="0.01" name="payment_amount" value="{{ old('payment_amount', $event->payment_amount) }}" required
-                                       class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                                       class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Method *</label>
-                                <select name="payment_method" class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                                <select name="payment_method" class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                                     @foreach(\App\Models\CollectionEvent::PAYMENT_METHODS as $pm)
                                         <option value="{{ $pm }}" @selected($event->payment_method === $pm)>{{ strtoupper($pm) }}</option>
                                     @endforeach
@@ -217,29 +270,29 @@
                             <div>
                                 <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Dist (km)</label>
                                 <input type="number" step="0.1" name="trip_distance_km" value="{{ old('trip_distance_km', $event->trip_distance_km) }}"
-                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] text-xs">
+                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Fuel Cost</label>
                                 <input type="number" step="0.01" name="fuel_trip_cost" value="{{ old('fuel_trip_cost', $event->fuel_trip_cost) }}"
-                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] text-xs">
+                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Col. Pay</label>
                                 <input type="number" step="0.01" name="collector_pay" value="{{ old('collector_pay', $event->collector_pay) }}"
-                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] text-xs">
+                                       class="w-full px-3 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                             </div>
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Payment Reference</label>
                             <input type="text" name="payment_reference" value="{{ old('payment_reference', $event->payment_reference) }}"
-                                   class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                                   class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Mandatory Correction Reason *</label>
                             <textarea name="correction_reason" rows="3" required minlength="10"
                                       placeholder="Explain why this correction is required (min 10 chars)..."
-                                      class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">{{ old('correction_reason') }}</textarea>
+                                      class="w-full px-4 py-2 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500] focus:bg-white transition">{{ old('correction_reason') }}</textarea>
                         </div>
                         <button type="submit" class="w-full py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
                             Append Correction Record
@@ -249,4 +302,16 @@
             </x-admin.panel>
         </div>
     </div>
+
+    <script>
+        function copyVendorReceipt(btn) {
+            const text = btn.getAttribute('data-receipt') || '';
+            if (!navigator.clipboard) return;
+            navigator.clipboard.writeText(text).then(() => {
+                const prev = btn.textContent;
+                btn.textContent = 'Copied!';
+                setTimeout(() => { btn.textContent = prev; }, 1800);
+            });
+        }
+    </script>
 @endsection
