@@ -9,3 +9,4 @@ backend/node_modules/
 backend/database/*.sqlite
 mobile/build/
 mobile/.dart_tool/
+mobile/android/.kotlin/
