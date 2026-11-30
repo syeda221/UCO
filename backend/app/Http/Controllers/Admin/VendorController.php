@@ -21,7 +21,9 @@ class VendorController extends Controller
 
     public function index(Request $request): View
     {
-        $query = Vendor::query()->withCount(['containers', 'documents']);
+        $query = Vendor::query()
+            ->with(['containers:id,assigned_vendor_id,qualiplast_tier,capacity_liters,status'])
+            ->withCount(['containers', 'documents']);
 
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {

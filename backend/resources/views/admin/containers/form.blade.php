@@ -120,7 +120,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">QR Prefix *</label>
-                            <input type="text" name="prefix" id="batch_prefix" value="{{ old('prefix', 'QP-20L') }}" required
+                            <input type="text" name="prefix" id="batch_prefix" value="{{ old('prefix', $defaultPrefix ?? 'QP-20L') }}" required
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                         <div>
@@ -133,26 +133,29 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Container Type / Tier *</label>
-                            <input type="text" name="qualiplast_tier" id="batch_tier" value="{{ old('qualiplast_tier', '20L Jerrycan') }}" required
+                            <input type="text" name="qualiplast_tier" id="batch_tier" value="{{ old('qualiplast_tier', $container->qualiplast_tier) }}" required
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Capacity (Liters) *</label>
-                            <input type="number" step="0.1" min="1" name="capacity_liters" id="batch_cap" value="{{ old('capacity_liters', 20) }}" required
+                            <input type="number" step="0.1" min="1" name="capacity_liters" id="batch_cap" value="{{ old('capacity_liters', $container->capacity_liters) }}" required
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Assign Batch to Vendor (Optional)</label>
-                        <select name="assigned_vendor_id" class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                        <select name="assigned_vendor_id" onchange="syncVendorPreferredTier(this, 'batch')"
+                                class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                             <option value="">Leave Unassigned (Depot Stock)</option>
                             @foreach($vendors as $v)
-                                <option value="{{ $v->id }}" @selected(old('assigned_vendor_id') == $v->id)>
-                                    {{ $v->vendor_code }} — {{ $v->name }}
+                                <option value="{{ $v->id }}" data-tier="{{ $v->qualiplast_tier }}"
+                                        @selected(old('assigned_vendor_id', $selectedVendorId ?? null) == $v->id)>
+                                    {{ $v->vendor_code }} — {{ $v->name }}{{ $v->qualiplast_tier ? ' (' . $v->qualiplast_tier . ')' : '' }}
                                 </option>
                             @endforeach
                         </select>
+                        <p class="text-[11px] text-[#7A7D78] mt-1">Selecting a vendor automatically applies their preferred Qualiplast Container Tier if configured.</p>
                     </div>
 
                     <button type="submit" class="w-full py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition shadow-sm">
@@ -187,23 +190,25 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Container Type / Tier *</label>
-                            <input type="text" name="qualiplast_tier" value="{{ old('qualiplast_tier', $container->qualiplast_tier) }}" required
+                            <input type="text" name="qualiplast_tier" id="single_tier" value="{{ old('qualiplast_tier', $container->qualiplast_tier) }}" required
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Capacity (Liters) *</label>
-                            <input type="number" step="0.1" min="1" name="capacity_liters" value="{{ old('capacity_liters', $container->capacity_liters) }}" required
+                            <input type="number" step="0.1" min="1" name="capacity_liters" id="single_cap" value="{{ old('capacity_liters', $container->capacity_liters) }}" required
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                     </div>
 
                     <div>
                         <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Assign to Vendor (Optional)</label>
-                        <select name="assigned_vendor_id" class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                        <select name="assigned_vendor_id" onchange="syncVendorPreferredTier(this, 'single')"
+                                class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                             <option value="">Unassigned (Depot Stock)</option>
                             @foreach($vendors as $v)
-                                <option value="{{ $v->id }}" @selected(old('assigned_vendor_id') == $v->id)>
-                                    {{ $v->vendor_code }} — {{ $v->name }}
+                                <option value="{{ $v->id }}" data-tier="{{ $v->qualiplast_tier }}"
+                                        @selected(old('assigned_vendor_id', $selectedVendorId ?? null) == $v->id)>
+                                    {{ $v->vendor_code }} — {{ $v->name }}{{ $v->qualiplast_tier ? ' (' . $v->qualiplast_tier . ')' : '' }}
                                 </option>
                             @endforeach
                         </select>
@@ -221,6 +226,26 @@
                 document.getElementById('batch_tier').value = tier;
                 document.getElementById('batch_cap').value = cap;
                 document.getElementById('batch_prefix').value = prefix;
+            }
+
+            function syncVendorPreferredTier(selectEl, targetPrefix) {
+                const opt = selectEl.options[selectEl.selectedIndex];
+                const tier = opt ? (opt.getAttribute('data-tier') || '').trim() : '';
+                if (!tier) return;
+
+                const tierInput = document.getElementById(targetPrefix + '_tier');
+                const capInput = document.getElementById(targetPrefix + '_cap');
+                const prefixInput = document.getElementById(targetPrefix + '_prefix');
+                if (tierInput) tierInput.value = tier;
+
+                const m = tier.match(/(\d+(?:\.\d+)?)\s*l/i);
+                if (m && capInput) {
+                    const capVal = parseFloat(m[1]);
+                    capInput.value = capVal;
+                    if (prefixInput) {
+                        prefixInput.value = (capVal >= 100 ? 'DRM-' : 'QP-') + Math.round(capVal) + 'L';
+                    }
+                }
             }
         </script>
     @endif

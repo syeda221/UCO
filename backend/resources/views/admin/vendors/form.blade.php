@@ -310,54 +310,89 @@
         </div>
 
         <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] space-y-5 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
-            <div class="flex items-center gap-3">
-                <span class="w-10 h-10 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
-                    </svg>
-                </span>
-                <h2 class="font-display font-bold text-base">2. MOU / LOI, ISCC Self-Declaration &amp; Onboarding Documents</h2>
-            </div>
-
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">MOU / LOI Status *</label>
-                    <select name="mou_status" required class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                        <option value="none" @selected(old('mou_status', $vendor->mou_status) === 'none')>None</option>
-                        <option value="loi" @selected(old('mou_status', $vendor->mou_status) === 'loi')>Letter of Intent (LOI)</option>
-                        <option value="mou_active" @selected(old('mou_status', $vendor->mou_status) === 'mou_active')>MOU Active</option>
-                        <option value="expired" @selected(old('mou_status', $vendor->mou_status) === 'expired')>Expired</option>
-                    </select>
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">MOU / LOI Expiry Date</label>
-                    <input type="date" name="mou_expiry_date" value="{{ old('mou_expiry_date', $vendor->mou_expiry_date?->format('Y-m-d')) }}"
-                           class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Qualiplast Container Tier</label>
-                    <input type="text" name="qualiplast_tier" value="{{ old('qualiplast_tier', $vendor->qualiplast_tier) }}"
-                           placeholder="e.g. 20L Jerrycan / 50L Drum"
-                           class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="w-10 h-10 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 class="font-display font-bold text-base">2. MOU / LOI, ISCC Self-Declaration &amp; Onboarding Documents</h2>
+                        <p class="text-xs text-[#7A7D78]">Supply contract terms, EU ISCC point-of-origin sign-off, and signed permit files.</p>
+                    </div>
                 </div>
             </div>
 
-            <!-- ISCC Self-Declaration Block -->
-            <div class="p-4 rounded-2xl bg-[#B6F500]/12 border border-[#B6F500]/50 space-y-3">
+            <!-- 2A. Supply Agreement & Qualiplast Container Tier -->
+            <div class="p-4 rounded-2xl bg-[#F5F5F3]/75 border border-[#E6E7E3] space-y-3">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 text-xs font-bold text-[#141513]">
-                        <span class="w-6 h-6 rounded-lg bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
-                        </span>
-                        <span>ISCC Point-of-Origin Self-Declaration</span>
+                    <div class="text-xs font-bold text-[#141513]">A. Supply Agreement (MOU / LOI) &amp; Preferred Container Tier</div>
+                    <span class="text-[11px] font-semibold text-[#7A7D78]">15-day expiry alerts + pre-fills QR Batch issuance</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                    <div>
+                        <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">MOU / LOI Status *</label>
+                        <select name="mou_status" required class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                            <option value="none" @selected(old('mou_status', $vendor->mou_status) === 'none')>None</option>
+                            <option value="loi" @selected(old('mou_status', $vendor->mou_status) === 'loi')>Letter of Intent (LOI)</option>
+                            <option value="mou_active" @selected(old('mou_status', $vendor->mou_status) === 'mou_active')>MOU Active</option>
+                            <option value="expired" @selected(old('mou_status', $vendor->mou_status) === 'expired')>Expired</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">MOU / LOI Expiry Date</label>
+                        <input type="date" name="mou_expiry_date" value="{{ old('mou_expiry_date', $vendor->mou_expiry_date?->format('Y-m-d')) }}"
+                               class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Qualiplast Container Tier</label>
+                        <input type="text" name="qualiplast_tier" id="vendor_qualiplast_tier" list="qualiplast-tier-options"
+                               value="{{ old('qualiplast_tier', $vendor->qualiplast_tier) }}"
+                               placeholder="e.g. 20L Jerrycan / 50L Drum"
+                               class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                        <datalist id="qualiplast-tier-options">
+                            <option value="10L Jerrycan">
+                            <option value="15L Jerrycan">
+                            <option value="20L Jerrycan">
+                            <option value="25L Jerrycan">
+                            <option value="50L Drum">
+                            <option value="200L Steel Drum">
+                        </datalist>
+                        <div class="flex flex-wrap gap-1 mt-1.5">
+                            @foreach(['10L Jerrycan', '20L Jerrycan', '25L Jerrycan', '50L Drum', '200L Steel Drum'] as $presetTier)
+                                <button type="button"
+                                        onclick="document.getElementById('vendor_qualiplast_tier').value='{{ $presetTier }}'"
+                                        class="px-2 py-0.5 rounded-full bg-white border border-[#E6E7E3] text-[10px] font-bold text-[#5D5F5B] hover:bg-[#B6F500] hover:text-[#141513] hover:border-[#B6F500] transition">
+                                    {{ str_replace(' Steel Drum', 'L Drum', str_replace(' Jerrycan', '', $presetTier)) }}
+                                </button>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2B. ISCC Self-Declaration Block -->
+            <div class="p-4 rounded-2xl bg-[#B6F500]/12 border border-[#B6F500]/60 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-2 text-xs font-bold text-[#141513]">
+                            <span class="w-6 h-6 rounded-lg bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"/></svg>
+                            </span>
+                            <span>B. ISCC Point-of-Origin Self-Declaration</span>
+                            <span class="px-2 py-0.5 rounded-full bg-white/80 border border-[#B6F500] text-[10px] font-bold text-[#4B6700]">EU Export Compliance</span>
+                        </div>
+                        <p class="text-[11px] text-[#5D5F5B] mt-1 pl-8">Mandatory proof that collected oil is genuine food-waste UCO (not crop/virgin oil), tracked with signed &amp; annual renewal dates.</p>
                     </div>
                     @if($isEdit)
                         @if($vendor->isIsccExpired())
-                            <span class="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 text-[11px] font-bold">ISCC Expired</span>
+                            <x-admin.badge tone="red">ISCC Expired</x-admin.badge>
                         @elseif($vendor->isIsccExpiringSoon())
-                            <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">Expiring Soon</span>
+                            <x-admin.badge tone="amber">Expiring Soon</x-admin.badge>
                         @elseif($vendor->iscc_declaration_status === 'active')
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#B6F500] text-[#141513] text-[11px] font-bold">ISCC Active</span>
+                            <x-admin.badge tone="volt" :dot="true">ISCC Active</x-admin.badge>
                         @endif
                     @endif
                 </div>
@@ -365,7 +400,7 @@
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                     <div>
                         <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">ISCC Declaration Status</label>
-                        <select name="iscc_declaration_status" class="w-full px-4 py-2.5 rounded-2xl bg-white text-sm">
+                        <select name="iscc_declaration_status" class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                             <option value="none" @selected(old('iscc_declaration_status', $vendor->iscc_declaration_status ?? 'none') === 'none')>None</option>
                             <option value="pending" @selected(old('iscc_declaration_status', $vendor->iscc_declaration_status) === 'pending')>Pending Signature</option>
                             <option value="active" @selected(old('iscc_declaration_status', $vendor->iscc_declaration_status) === 'active')>Signed &amp; Active</option>
@@ -375,25 +410,24 @@
                     <div>
                         <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">ISCC Signed Date</label>
                         <input type="date" name="iscc_signed_date" value="{{ old('iscc_signed_date', $vendor->iscc_signed_date?->format('Y-m-d')) }}"
-                               class="w-full px-4 py-2.5 rounded-2xl bg-white text-sm">
+                               class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">ISCC Renewal / Expiry Date</label>
                         <input type="date" name="iscc_expiry_date" value="{{ old('iscc_expiry_date', $vendor->iscc_expiry_date?->format('Y-m-d')) }}"
-                               class="w-full px-4 py-2.5 rounded-2xl bg-white text-sm">
+                               class="w-full px-4 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-3">
-                    <div class="flex-1 min-w-[240px]">
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="flex-1 min-w-[260px]">
                         <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Upload Signed ISCC Self-Declaration (PDF/JPG/PNG)</label>
-                        <input type="file" name="iscc_doc" accept=".pdf,.jpg,.jpeg,.png"
-                               class="w-full px-4 py-2 rounded-2xl bg-white text-xs">
+                        <x-admin.file-input name="iscc_doc" />
                     </div>
                     @if($isEdit && $vendor->iscc_doc_path)
-                        <div class="pt-4">
+                        <div>
                             <a href="{{ route('admin.vendors.iscc-doc', $vendor) }}"
-                               class="px-4 py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold inline-flex items-center gap-1.5">
+                               class="px-4 py-2.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold inline-flex items-center gap-1.5 hover:brightness-110 transition">
                                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                                 <span>Download: {{ $vendor->iscc_doc_name ?: 'ISCC Declaration' }}</span>
                             </a>
@@ -402,13 +436,19 @@
                 </div>
             </div>
 
-            <!-- Structured Onboarding / Permit Upload -->
+            <!-- 2C. Structured Onboarding / Permit Upload -->
             <div class="p-4 rounded-2xl border border-[#E6E7E3] space-y-3 bg-[#F9F9F7]">
-                <div class="text-xs font-bold text-[#141513]">Attach Onboarding Document / Permit (Optional)</div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="text-xs font-bold text-[#141513]">C. Attach Signed MOU/LOI Scan, Business License or Vendor Permit (Optional)</div>
+                        <p class="text-[11px] text-[#7A7D78] mt-0.5">Stores signed agreement scans &amp; permits with reference number and expiry into the audit document history.</p>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-white border border-[#E6E7E3] text-[10px] font-bold text-[#5D5F5B]">Onboarding Vault</span>
+                </div>
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
                     <div>
                         <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Document Type</label>
-                        <select name="doc_type" class="w-full px-3 py-2 rounded-2xl bg-white text-xs">
+                        <select name="doc_type" class="w-full px-3 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                             @foreach(\App\Models\VendorDocument::TYPE_LABELS as $typeKey => $typeLabel)
                                 <option value="{{ $typeKey }}" @selected(old('doc_type', 'mou') === $typeKey)>{{ $typeLabel }}</option>
                             @endforeach
@@ -418,30 +458,30 @@
                         <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Reference No.</label>
                         <input type="text" name="doc_reference_number" value="{{ old('doc_reference_number') }}"
                                placeholder="e.g. DOC-2026-001"
-                               class="w-full px-3 py-2 rounded-2xl bg-white text-xs">
+                               class="w-full px-3 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Issue Date</label>
                         <input type="date" name="doc_issue_date" value="{{ old('doc_issue_date') }}"
-                               class="w-full px-3 py-2 rounded-2xl bg-white text-xs">
+                               class="w-full px-3 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                     </div>
                     <div>
                         <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Expiry Date</label>
                         <input type="date" name="doc_expiry_date" value="{{ old('doc_expiry_date') }}"
-                               class="w-full px-3 py-2 rounded-2xl bg-white text-xs">
+                               class="w-full px-3 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+                @php $hasReplaceOptions = $isEdit && $vendor->documents->where('status', 'active')->isNotEmpty(); @endphp
+                <div class="grid grid-cols-1 {{ $hasReplaceOptions ? 'md:grid-cols-2' : '' }} gap-3 items-end">
                     <div>
                         <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Document Files (PDF / JPG / PNG)</label>
-                        <input type="file" name="onboarding_docs[]" multiple accept=".pdf,.jpg,.jpeg,.png"
-                               class="w-full px-4 py-2 rounded-2xl bg-white text-xs">
+                        <x-admin.file-input name="onboarding_docs[]" :multiple="true" />
                     </div>
-                    @if($isEdit && $vendor->documents->where('status', 'active')->isNotEmpty())
+                    @if($hasReplaceOptions)
                         <div>
                             <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Renew / Replace Existing Document (Optional)</label>
-                            <select name="replace_document_id" id="replace_document_id" class="w-full px-3 py-2 rounded-2xl bg-white text-xs">
+                            <select name="replace_document_id" id="replace_document_id" class="w-full px-3 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                                 <option value="">Keep existing &mdash; add as new document</option>
                                 @foreach($vendor->documents->where('status', 'active') as $activeDoc)
                                     <option value="{{ $activeDoc->id }}">
@@ -555,11 +595,12 @@
                     </select>
                 </div>
                 <div class="flex flex-wrap items-center gap-3">
-                    <input type="file" name="document_file" required accept=".pdf,.jpg,.jpeg,.png"
-                           class="flex-1 min-w-[220px] px-4 py-2 rounded-2xl bg-white text-xs">
+                    <div class="flex-1 min-w-[260px]">
+                        <x-admin.file-input name="document_file" :required="true" />
+                    </div>
                     <input type="text" name="doc_notes" placeholder="Optional note (e.g. Annual renewal)"
-                           class="flex-1 min-w-[200px] px-3 py-2 rounded-2xl bg-white text-xs">
-                    <button type="submit" class="px-5 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
+                           class="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                    <button type="submit" class="px-5 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
                         Upload Document
                     </button>
                 </div>
@@ -657,14 +698,20 @@
         <!-- 5. Assigned Containers & Recent Collection History -->
         <div class="max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
             <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
-                <div class="flex items-center justify-between mb-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div class="flex items-center gap-2.5">
                         <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zm4 4h3v3h-3z"/></svg>
                         </span>
                         <h2 class="font-display font-bold text-base">Assigned QR Containers ({{ $vendor->containers->count() }})</h2>
                     </div>
-                    <a href="{{ route('admin.containers.index') }}" class="text-xs font-bold underline">Manage Containers</a>
+                    <div class="flex items-center gap-2">
+                        <a href="{{ route('admin.containers.create', ['vendor_id' => $vendor->id]) }}"
+                           class="px-3 py-1 rounded-full bg-[#B6F500] text-[#141513] text-[11px] font-bold hover:brightness-95 transition">
+                            + Issue QR Batch
+                        </a>
+                        <a href="{{ route('admin.containers.index', ['vendor_id' => $vendor->id]) }}" class="text-xs font-bold underline">Manage</a>
+                    </div>
                 </div>
                 @if($vendor->containers->isEmpty())
                     <div class="py-6 text-center text-xs text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">No QR containers assigned yet.</div>

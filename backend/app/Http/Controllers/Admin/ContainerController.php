@@ -38,22 +38,39 @@ class ContainerController extends Controller
         return view('admin.containers.index', compact('containers', 'vendors', 'stats'));
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        $vendors = Vendor::where('is_active', true)->orderBy('name')->get(['id', 'vendor_code', 'name', 'area_zone']);
-        $nextNum = (Container::where('qr_code', 'like', 'QP-20L-%')->count()) + 1;
+        $vendors = Vendor::where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'vendor_code', 'name', 'area_zone', 'qualiplast_tier']);
+
+        $selectedVendorId = $request->integer('vendor_id') ?: null;
+        $selectedVendor = $selectedVendorId ? $vendors->firstWhere('id', $selectedVendorId) : null;
+
+        $defaultTier = $selectedVendor?->qualiplast_tier ?: '20L Jerrycan';
+        $defaultCap = 20;
+        $defaultPrefix = 'QP-20L';
+        if (preg_match('/(\d+(?:\.\d+)?)\s*l/i', $defaultTier, $m)) {
+            $defaultCap = (float) $m[1];
+            $defaultPrefix = ($defaultCap >= 100 ? 'DRM-' : 'QP-') . (int) $defaultCap . 'L';
+        }
+
+        $nextNum = (Container::where('qr_code', 'like', $defaultPrefix . '-%')->count()) + 1;
         do {
-            $suggestedCode = 'QP-20L-' . str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+            $suggestedCode = $defaultPrefix . '-' . str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
             $nextNum++;
         } while (Container::where('qr_code', $suggestedCode)->exists());
 
         return view('admin.containers.form', [
             'container' => new Container([
                 'qr_code' => $suggestedCode,
-                'qualiplast_tier' => '20L Jerrycan',
-                'capacity_liters' => 20,
+                'qualiplast_tier' => $defaultTier,
+                'capacity_liters' => $defaultCap,
+                'assigned_vendor_id' => $selectedVendor?->id,
                 'status' => 'active',
             ]),
+            'defaultPrefix' => $defaultPrefix,
+            'selectedVendorId' => $selectedVendor?->id,
             'isEdit' => false,
             'vendors' => $vendors,
         ]);

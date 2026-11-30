@@ -435,6 +435,29 @@ class AdminConsoleTest extends TestCase
             'status' => 'active',
         ]);
 
+        // Vendor listing derives assigned container tier when qualiplast_tier is blank
+        $this->actingAs($admin)
+            ->get(route('admin.vendors.index'))
+            ->assertStatus(200)
+            ->assertSee('20L Jerrycan (QR)')
+            ->assertDontSee('Tier not set');
+
+        // Containers create pre-fills vendor's preferred Qualiplast tier when ?vendor_id= is passed
+        $drumVendor = Vendor::create([
+            'vendor_code' => 'VND-401',
+            'name' => 'Accra Drum Hotel',
+            'tier' => 'hotel',
+            'gps_lat' => 5.6698,
+            'gps_lng' => -0.0166,
+            'mou_status' => 'mou_active',
+            'qualiplast_tier' => '50L Drum',
+        ]);
+        $this->actingAs($admin)
+            ->get(route('admin.containers.create', ['vendor_id' => $drumVendor->id]))
+            ->assertStatus(200)
+            ->assertSee('value="50L Drum"', false)
+            ->assertSee('value="QP-50L"', false);
+
         $event = CollectionEvent::create([
             'client_event_uuid' => (string) Str::uuid(),
             'vendor_id' => $vendor->id,
