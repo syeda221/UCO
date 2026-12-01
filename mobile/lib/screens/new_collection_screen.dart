@@ -305,6 +305,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   }
 
   Future<void> _scanContainer() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final result = await Navigator.of(context).push<QrScanResult>(
       MaterialPageRoute(
         builder: (_) => QrScannerScreen(selectedVendorId: _selectedVendor?.id),

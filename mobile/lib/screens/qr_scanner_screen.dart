@@ -26,76 +26,188 @@ class QrScannerScreen extends StatefulWidget {
   State<QrScannerScreen> createState() => _QrScannerScreenState();
 }
 
-class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProviderStateMixin {
-  final MobileScannerController _scannerController = MobileScannerController();
+class _QrScannerScreenState extends State<QrScannerScreen>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  final MobileScannerController _scannerController = MobileScannerController(
+    facing: CameraFacing.back,
+    detectionSpeed: DetectionSpeed.normal,
+    autoStart: false,
+  );
   late final AnimationController _scanAnimCtrl;
   late final DateTime _openedAt;
   bool _torchOn = false;
   bool _processing = false;
   bool _matched = false;
+  bool _startingCamera = false;
+  String? _cameraStartError;
   LocalContainer? _matchedContainer;
   String? _statusMessage;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _openedAt = DateTime.now();
     _scanAnimCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _startScanner();
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_matched) {
+      final scannerState = _scannerController.value;
+      if (!scannerState.isRunning &&
+          (scannerState.error != null || _cameraStartError != null)) {
+        _startScanner(forceReset: true);
+      }
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _scanAnimCtrl.dispose();
     _scannerController.dispose();
     super.dispose();
   }
 
+  Future<void> _forceResetCameraSession() async {
+    await _scannerController.stop();
+    try {
+      await const MethodChannel('dev.steenbakker.mobile_scanner/scanner/method')
+          .invokeMethod<void>('stop', <String, Object?>{'force': true});
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+  }
+
+  Future<void> _startScanner({bool forceReset = false}) async {
+    if (_startingCamera || !mounted) return;
+    _startingCamera = true;
+    if (_cameraStartError != null && mounted) {
+      setState(() => _cameraStartError = null);
+    }
+    try {
+      if (forceReset) {
+        await _forceResetCameraSession();
+        if (!mounted) return;
+      }
+      await _scannerController.start();
+      if (!mounted) return;
+      if (_scannerController.value.error?.errorCode ==
+          MobileScannerErrorCode.controllerAlreadyInitialized) {
+        await _forceResetCameraSession();
+        if (!mounted) return;
+        await _scannerController.start();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _cameraStartError = 'Could not start camera: $e');
+      }
+    } finally {
+      _startingCamera = false;
+    }
+  }
+
+  String _describeScannerError(MobileScannerException error) {
+    final details = error.errorDetails?.message?.trim();
+    switch (error.errorCode) {
+      case MobileScannerErrorCode.permissionDenied:
+        return 'Camera permission was denied. Enable Camera access for UCO Trace in Settings, then tap Retry Camera.';
+      case MobileScannerErrorCode.unsupported:
+        return 'Back camera or barcode scanner is unavailable on this device. Use Manual Fallback below.';
+      case MobileScannerErrorCode.controllerAlreadyInitialized:
+        return 'Camera session is busy. Tap Retry Camera to reset it.';
+      case MobileScannerErrorCode.controllerDisposed:
+        return 'Scanner closed unexpectedly. Reopen or tap Retry Camera.';
+      case MobileScannerErrorCode.controllerUninitialized:
+        return 'Camera is still initializing. Tap Retry Camera.';
+      case MobileScannerErrorCode.genericError:
+        if (details != null && details.isNotEmpty) {
+          return 'Camera scanner failed ($details).';
+        }
+        return 'Camera scanner could not start. Tap Retry Camera or use Manual Fallback below.';
+    }
+  }
+
+  Future<void> _toggleTorch() async {
+    final state = _scannerController.value;
+    if (!state.isRunning || state.torchState == TorchState.unavailable) {
+      return;
+    }
+    try {
+      await _scannerController.toggleTorch();
+      if (mounted) {
+        setState(() => _torchOn = !_torchOn);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _statusMessage = 'Flashlight unavailable on this camera.');
+      }
+    }
+  }
+
   Future<void> _onDetect(BarcodeCapture capture) async {
     if (_processing) return;
-    final code = capture.barcodes.firstOrNull?.rawValue;
-    if (code == null || code.trim().isEmpty) return;
+    final first = capture.barcodes.firstOrNull;
+    final code = (first?.rawValue ?? first?.displayValue)?.trim();
+    if (code == null || code.isEmpty) return;
 
     setState(() {
       _processing = true;
       _statusMessage = 'Scanning $code...';
     });
 
-    // Ensure the scanner animation is briefly visible even when QR is already in view.
-    final elapsedMs = DateTime.now().difference(_openedAt).inMilliseconds;
-    if (elapsedMs < 350) {
-      await Future<void>.delayed(Duration(milliseconds: 350 - elapsedMs));
-    }
-    if (!mounted) return;
+    try {
+      // Ensure the scanner animation is briefly visible even when QR is already in view.
+      final elapsedMs = DateTime.now().difference(_openedAt).inMilliseconds;
+      if (elapsedMs < 350) {
+        await Future<void>.delayed(Duration(milliseconds: 350 - elapsedMs));
+      }
+      if (!mounted) return;
 
-    final container = await LocalDatabase.instance.findContainerByQr(code);
-    if (!mounted) return;
+      final container = await LocalDatabase.instance.findContainerByQr(code);
+      if (!mounted) return;
 
-    if (container == null) {
+      if (container == null) {
+        setState(() {
+          _processing = false;
+          _matched = false;
+          _matchedContainer = null;
+          _statusMessage = 'Unknown QR "$code" — use registered container or fallback.';
+        });
+        return;
+      }
+
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _matched = true;
+        _matchedContainer = container;
+        _statusMessage = 'Verified: ${container.qrCode} • ${container.qualiplastTier}';
+      });
+
+      await Future<void>.delayed(const Duration(milliseconds: 650));
+      if (!mounted) return;
+
+      await _scannerController.stop();
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        QrScanResult(container: container, scanMethod: 'qr_scan'),
+      );
+    } catch (e) {
+      if (!mounted) return;
       setState(() {
         _processing = false;
         _matched = false;
-        _matchedContainer = null;
-        _statusMessage = 'Unknown QR "$code" — use registered container or fallback.';
+        _statusMessage = 'Scan lookup failed: $e';
       });
-      return;
     }
-
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _matched = true;
-      _matchedContainer = container;
-      _statusMessage = 'Verified: ${container.qrCode} • ${container.qualiplastTier}';
-    });
-
-    await Future<void>.delayed(const Duration(milliseconds: 650));
-    if (!mounted) return;
-
-    Navigator.of(context).pop(
-      QrScanResult(container: container, scanMethod: 'qr_scan'),
-    );
   }
 
   /// Required fallback when QR sticker is oily/damaged in the field.
@@ -121,6 +233,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProv
     );
 
     if (outcome != null && mounted) {
+      await _scannerController.stop();
       // Let the modal bottom sheet route finish deactivating its focus scope before popping.
       await Future<void>.delayed(const Duration(milliseconds: 280));
       if (mounted) {
@@ -129,16 +242,80 @@ class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProv
     }
   }
 
+  Widget _buildCameraErrorView(String message) {
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: UcoColors.charcoal,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white24),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.videocam_off_outlined, color: UcoColors.lime, size: 40),
+              const SizedBox(height: 12),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: UcoColors.lime,
+                      foregroundColor: UcoColors.ink,
+                    ),
+                    onPressed: () => _startScanner(forceReset: true),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Retry Camera', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white38),
+                    ),
+                    onPressed: _openManualFallback,
+                    icon: const Icon(Icons.edit_note, size: 18),
+                    label: const Text('Manual Fallback'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          MobileScanner(
-            controller: _scannerController,
-            onDetect: _onDetect,
-          ),
+          if (_cameraStartError != null)
+            _buildCameraErrorView(_cameraStartError!)
+          else
+            MobileScanner(
+              controller: _scannerController,
+              onDetect: _onDetect,
+              onDetectError: (error, _) {
+                if (mounted) {
+                  setState(() => _statusMessage = 'Could not read frame: $error');
+                }
+              },
+              errorBuilder: (_, error, _) => _buildCameraErrorView(_describeScannerError(error)),
+            ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -169,94 +346,102 @@ class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProv
                       const SizedBox(width: 40),
                     ],
                   ),
-                  Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        width: 248,
-                        height: 248,
-                        decoration: BoxDecoration(
-                          color: _matched ? UcoColors.lime.withValues(alpha: 0.16) : Colors.transparent,
-                          border: Border.all(
-                            color: UcoColors.lime,
-                            width: _matched ? 4 : 3,
-                          ),
+                  ValueListenableBuilder<MobileScannerState>(
+                    valueListenable: _scannerController,
+                    builder: (_, scannerState, _) {
+                      if (_cameraStartError != null || scannerState.error != null) {
+                        return const SizedBox.shrink();
+                      }
+                      return Center(
+                        child: ClipRRect(
                           borderRadius: BorderRadius.circular(24),
-                        ),
-                        child: Stack(
-                          children: [
-                            if (!_matched)
-                              AnimatedBuilder(
-                                animation: _scanAnimCtrl,
-                                builder: (_, _) {
-                                  final topPos = 12.0 + (_scanAnimCtrl.value * 212.0);
-                                  return Positioned(
-                                    left: 14,
-                                    right: 14,
-                                    top: topPos,
-                                    child: Container(
-                                      height: 3,
-                                      decoration: BoxDecoration(
-                                        color: UcoColors.lime,
-                                        borderRadius: BorderRadius.circular(999),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: UcoColors.lime.withValues(alpha: 0.85),
-                                            blurRadius: 12,
-                                            spreadRadius: 2,
+                          child: Container(
+                            width: 248,
+                            height: 248,
+                            decoration: BoxDecoration(
+                              color: _matched ? UcoColors.lime.withValues(alpha: 0.16) : Colors.transparent,
+                              border: Border.all(
+                                color: UcoColors.lime,
+                                width: _matched ? 4 : 3,
+                              ),
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            child: Stack(
+                              children: [
+                                if (!_matched)
+                                  AnimatedBuilder(
+                                    animation: _scanAnimCtrl,
+                                    builder: (_, _) {
+                                      final topPos = 12.0 + (_scanAnimCtrl.value * 212.0);
+                                      return Positioned(
+                                        left: 14,
+                                        right: 14,
+                                        top: topPos,
+                                        child: Container(
+                                          height: 3,
+                                          decoration: BoxDecoration(
+                                            color: UcoColors.lime,
+                                            borderRadius: BorderRadius.circular(999),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: UcoColors.lime.withValues(alpha: 0.85),
+                                                blurRadius: 12,
+                                                spreadRadius: 2,
+                                              ),
+                                            ],
                                           ),
+                                        ),
+                                      );
+                                    },
+                                  )
+                                else
+                                  Center(
+                                    child: Container(
+                                      margin: const EdgeInsets.symmetric(horizontal: 18),
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                      decoration: BoxDecoration(
+                                        color: UcoColors.charcoal.withValues(alpha: 0.92),
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(color: UcoColors.lime, width: 1.5),
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const CircleAvatar(
+                                            radius: 18,
+                                            backgroundColor: UcoColors.lime,
+                                            child: Icon(Icons.check_rounded, color: UcoColors.ink, size: 22),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            _matchedContainer?.qrCode ?? 'QR Matched',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              color: UcoColors.lime,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          if (_matchedContainer != null)
+                                            Text(
+                                              _matchedContainer!.qualiplastTier,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
                                         ],
                                       ),
                                     ),
-                                  );
-                                },
-                              )
-                            else
-                              Center(
-                                child: Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 18),
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                  decoration: BoxDecoration(
-                                    color: UcoColors.charcoal.withValues(alpha: 0.92),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(color: UcoColors.lime, width: 1.5),
                                   ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const CircleAvatar(
-                                        radius: 18,
-                                        backgroundColor: UcoColors.lime,
-                                        child: Icon(Icons.check_rounded, color: UcoColors.ink, size: 22),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        _matchedContainer?.qrCode ?? 'QR Matched',
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          color: UcoColors.lime,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                      if (_matchedContainer != null)
-                                        Text(
-                                          _matchedContainer!.qualiplastTier,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                          ],
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                   Column(
                     children: [
@@ -284,10 +469,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProv
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             TextButton.icon(
-                              onPressed: () {
-                                _scannerController.toggleTorch();
-                                setState(() => _torchOn = !_torchOn);
-                              },
+                              onPressed: _toggleTorch,
                               icon: Icon(
                                 _torchOn ? Icons.flashlight_on : Icons.flashlight_off,
                                 color: _torchOn ? UcoColors.lime : Colors.white,
