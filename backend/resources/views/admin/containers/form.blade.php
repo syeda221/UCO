@@ -24,11 +24,36 @@
                             <div class="font-mono font-extrabold text-xl text-[#141513]">{{ $container->qr_code }}</div>
                         </div>
                     </div>
-                    <a href="{{ route('admin.containers.print-qr', ['ids' => $container->id]) }}" target="_blank"
-                       class="px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">
-                        Print Sticker PDF
-                    </a>
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if($container->status === 'active' && $container->custody_state === 'collected')
+                            <form method="POST" action="{{ route('admin.containers.mark-at-depot', $container) }}">
+                                @csrf
+                                <button type="submit"
+                                        class="px-4 py-2 rounded-full bg-amber-100 text-amber-900 text-xs font-bold hover:bg-amber-200 transition cursor-pointer">
+                                    Check In at Depot
+                                </button>
+                            </form>
+                        @elseif($container->status === 'active' && $container->custody_state === 'at_depot' && $container->assigned_vendor_id)
+                            <form method="POST" action="{{ route('admin.containers.return-to-vendor', $container) }}">
+                                @csrf
+                                <button type="submit"
+                                        class="px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition cursor-pointer">
+                                    Return to Vendor Site
+                                </button>
+                            </form>
+                        @endif
+                        <a href="{{ route('admin.containers.print-qr', ['ids' => $container->id]) }}" target="_blank"
+                           class="px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">
+                            Print Sticker PDF
+                        </a>
+                    </div>
                 </div>
+
+                @if($container->custody_state === 'collected')
+                    <div class="px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold">
+                        Custody Status: In Transit (Collected). Transferring or unassigning this container is blocked until Depot check-in.
+                    </div>
+                @endif
 
                 <form method="POST" action="{{ route('admin.containers.update', $container) }}" class="space-y-4">
                     @csrf
@@ -205,8 +230,8 @@
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                         <div>
-                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Quantity (1–100) *</label>
-                            <input type="number" name="quantity" value="{{ old('quantity', 10) }}" min="1" max="100" required
+                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Quantity (1–1000) *</label>
+                            <input type="number" name="quantity" value="{{ old('quantity', 10) }}" min="1" max="1000" required
                                    class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                         </div>
                     </div>

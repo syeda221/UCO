@@ -79,7 +79,7 @@ class CollectorController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'collector_id_number' => ['nullable', 'string', 'max:60'],
             'email' => ['required', 'email', 'max:150', 'unique:users,email'],
-            'phone' => ['required', 'string', 'max:30', 'unique:users,phone'],
+            'phone' => ['required', 'string', 'max:30', 'unique:users,phone', $this->phoneValidationRule()],
             'assigned_area' => ['nullable', 'string', 'max:120'],
             'vehicle_details' => ['nullable', 'string', 'max:140'],
             'password' => ['required', 'string', 'min:8'],
@@ -123,10 +123,14 @@ class CollectorController extends Controller
             ->whereDoesntHave('supersededBy');
 
         $totalLiters = (float) (clone $effectiveEvents)->sum('volume_liters');
+        $totalKg = (float) (clone $effectiveEvents)
+            ->selectRaw('COALESCE(SUM(COALESCE(volume_kg, volume_liters * density_used)), 0) as total_kg')
+            ->value('total_kg');
+
         $profileStats = [
             'pickups_count' => (clone $effectiveEvents)->count(),
             'total_liters' => $totalLiters,
-            'total_kg' => round($totalLiters * CollectionEvent::UCO_DENSITY_KG_PER_LITER, 1),
+            'total_kg' => round($totalKg, 1),
             'flagged_count' => (clone $effectiveEvents)->where(function ($q) {
                 $q->where('gps_mismatch_flag', true)
                     ->orWhere('container_mismatch_flag', true)
@@ -153,12 +157,15 @@ class CollectorController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'collector_id_number' => ['nullable', 'string', 'max:60'],
             'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($collector->id)],
-            'phone' => ['required', 'string', 'max:30', Rule::unique('users', 'phone')->ignore($collector->id)],
+            'phone' => ['required', 'string', 'max:30', Rule::unique('users', 'phone')->ignore($collector->id), $this->phoneValidationRule()],
             'assigned_area' => ['nullable', 'string', 'max:120'],
             'vehicle_details' => ['nullable', 'string', 'max:140'],
             'password' => ['nullable', 'string', 'min:8'],
             'is_active' => ['required', 'boolean'],
         ]);
+
+        $auditFields = ['name', 'collector_id_number', 'email', 'phone', 'assigned_area', 'vehicle_details', 'is_active'];
+        $before = $collector->only($auditFields);
 
         $updateData = [
             'name' => trim($validated['name']),
@@ -170,7 +177,8 @@ class CollectorController extends Controller
             'is_active' => (bool) $validated['is_active'],
         ];
 
-        if (! empty($validated['password'])) {
+        $passwordChanged = ! empty($validated['password']);
+        if ($passwordChanged) {
             $updateData['password'] = Hash::make($validated['password']);
         }
 
@@ -178,6 +186,11 @@ class CollectorController extends Controller
 
         if (! $collector->is_active) {
             $collector->tokens()->delete();
+        }
+
+        $changes = $this->auditService->computeDiff($before, $collector->fresh()->only($auditFields));
+        if ($passwordChanged) {
+            $changes['password'] = ['old' => '***', 'new' => '*** (reset)'];
         }
 
         $this->auditService->log(
@@ -188,12 +201,24 @@ class CollectorController extends Controller
             metadata: [
                 'is_active' => $collector->is_active,
                 'assigned_area' => $collector->assigned_area,
+                'changes' => $changes,
             ],
             ipAddress: $request->ip()
         );
 
         return redirect()->route('admin.collectors.index')
             ->with('success', "Collector {$collector->name} updated.");
+    }
+
+    private function phoneValidationRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            $raw = trim((string) $value);
+            $digits = preg_replace('/\D+/', '', $raw) ?? '';
+            if (! preg_match('/^\+?[0-9\s\-]{7,30}$/', $raw) || strlen($digits) < 7 || strlen($digits) > 20) {
+                $fail('Enter a valid phone number containing 7 to 20 digits (e.g. +233 24 000 0000).');
+            }
+        };
     }
 
     private function availableAreas()

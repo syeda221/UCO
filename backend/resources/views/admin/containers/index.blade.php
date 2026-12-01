@@ -40,7 +40,7 @@
             </x-slot:icon>
         </x-admin.kpi-card>
 
-        <x-admin.kpi-card label="Assigned to Vendors" :value="$stats['assigned']">
+        <x-admin.kpi-card label="Collected (In Transit)" :value="$stats['in_transit']" sub="{{ $stats['at_depot'] }} currently at Depot">
             <x-slot:icon>
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
@@ -75,6 +75,13 @@
             <option value="retired" @selected(request('status') === 'retired')>Retired</option>
         </select>
 
+        <select name="custody_state" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <option value="">All Custody States</option>
+            <option value="at_vendor" @selected(request('custody_state') === 'at_vendor')>At Vendor Site</option>
+            <option value="collected" @selected(request('custody_state') === 'collected')>Collected (In Transit)</option>
+            <option value="at_depot" @selected(request('custody_state') === 'at_depot')>At Depot</option>
+        </select>
+
         <select name="vendor_id" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
             <option value="">All Vendors</option>
             <option value="unassigned" @selected(request('vendor_id') === 'unassigned')>Unassigned (Depot Stock)</option>
@@ -94,7 +101,7 @@
             <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
             <span>Filter</span>
         </button>
-        @if(request()->hasAny(['search', 'status', 'vendor_id', 'capacity_liters']))
+        @if(request()->hasAny(['search', 'status', 'custody_state', 'vendor_id', 'capacity_liters']))
             <a href="{{ route('admin.containers.index') }}" class="text-xs font-bold text-[#5D5F5B] underline">Reset</a>
         @endif
     </form>
@@ -146,19 +153,46 @@
                                     @endif
                                 </td>
                                 <td class="py-3 px-3">
-                                    @if($container->status === 'active')
-                                        <x-admin.badge tone="volt" :dot="true">Active</x-admin.badge>
-                                    @elseif($container->status === 'damaged')
-                                        <x-admin.badge tone="amber">Damaged</x-admin.badge>
-                                    @else
-                                        <x-admin.badge tone="red">Retired</x-admin.badge>
-                                    @endif
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        @if($container->status === 'active')
+                                            <x-admin.badge tone="volt" :dot="true">Active</x-admin.badge>
+                                        @elseif($container->status === 'damaged')
+                                            <x-admin.badge tone="amber">Damaged</x-admin.badge>
+                                        @else
+                                            <x-admin.badge tone="red">Retired</x-admin.badge>
+                                        @endif
+
+                                        @if($container->custody_state === 'collected')
+                                            <x-admin.badge tone="amber">In Transit</x-admin.badge>
+                                        @elseif($container->custody_state === 'at_depot')
+                                            <x-admin.badge tone="dark">At Depot</x-admin.badge>
+                                        @elseif($container->custody_state === 'at_vendor')
+                                            <x-admin.badge tone="volt-soft">At Vendor</x-admin.badge>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td class="py-3 px-3 text-xs text-[#7A7D78]">
                                     {{ $container->last_scanned_at ? $container->last_scanned_at->format('d M Y, H:i') : 'Never' }}
                                 </td>
                                 <td class="py-3 px-3 whitespace-nowrap text-right">
-                                    <div class="inline-flex items-center gap-2 text-xs font-bold">
+                                    <div class="inline-flex items-center gap-1.5 text-xs font-bold">
+                                        @if($container->status === 'active' && $container->custody_state === 'collected')
+                                            <form method="POST" action="{{ route('admin.containers.mark-at-depot', $container) }}" class="inline">
+                                                @csrf
+                                                <button type="submit"
+                                                        class="px-3 py-1.5 rounded-full bg-amber-100 text-amber-900 hover:bg-amber-200 transition cursor-pointer">
+                                                    Check In Depot
+                                                </button>
+                                            </form>
+                                        @elseif($container->status === 'active' && $container->custody_state === 'at_depot' && $container->assigned_vendor_id)
+                                            <form method="POST" action="{{ route('admin.containers.return-to-vendor', $container) }}" class="inline">
+                                                @csrf
+                                                <button type="submit"
+                                                        class="px-3 py-1.5 rounded-full bg-[#B6F500]/40 text-[#141513] hover:bg-[#B6F500] transition cursor-pointer">
+                                                    Return to Vendor
+                                                </button>
+                                            </form>
+                                        @endif
                                         <a href="{{ route('admin.containers.edit', $container) }}"
                                            class="px-3 py-1.5 rounded-full bg-[#1A1C19] text-white hover:bg-[#B6F500] hover:text-[#141513] transition">
                                             Edit

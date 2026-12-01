@@ -26,7 +26,7 @@ class LocalDatabase {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 4,
+        version: 5,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE local_vendors (
@@ -46,7 +46,9 @@ class LocalDatabase {
               expected_volume_unit TEXT NOT NULL DEFAULT 'liters',
               produces_10_plus_tonnes_monthly INTEGER NOT NULL DEFAULT 0,
               has_animal_origin INTEGER NOT NULL DEFAULT 0,
-              iscc_declaration_status TEXT NOT NULL DEFAULT 'none'
+              iscc_declaration_status TEXT NOT NULL DEFAULT 'none',
+              iscc_expiry_date TEXT,
+              primary_phone TEXT
             )
           ''');
 
@@ -57,7 +59,8 @@ class LocalDatabase {
               qualiplast_tier TEXT NOT NULL,
               capacity_liters REAL NOT NULL,
               assigned_vendor_id INTEGER,
-              status TEXT NOT NULL
+              status TEXT NOT NULL,
+              custody_state TEXT NOT NULL DEFAULT 'at_vendor'
             )
           ''');
 
@@ -72,6 +75,7 @@ class LocalDatabase {
               container_qr_code TEXT NOT NULL,
               container_tier TEXT NOT NULL,
               scan_method TEXT NOT NULL,
+              handling_mode TEXT NOT NULL DEFAULT 'swap',
               fallback_reason TEXT,
               collected_at TEXT NOT NULL,
               gps_lat REAL NOT NULL,
@@ -79,6 +83,8 @@ class LocalDatabase {
               gps_accuracy_meters REAL,
               gps_is_mocked INTEGER NOT NULL DEFAULT 0,
               volume_liters REAL NOT NULL,
+              density_used REAL NOT NULL DEFAULT 0.92,
+              weighbridge_kg REAL,
               field_ffa_percent REAL,
               field_miu_percent REAL,
               field_device_type TEXT NOT NULL,
@@ -94,10 +100,29 @@ class LocalDatabase {
               synced_at TEXT,
               server_event_id INTEGER,
               gps_mismatch_flag INTEGER NOT NULL DEFAULT 0,
+              gps_low_accuracy_flag INTEGER NOT NULL DEFAULT 0,
               container_mismatch_flag INTEGER NOT NULL DEFAULT 0,
               container_overload_flag INTEGER NOT NULL DEFAULT 0,
               inactive_container_flag INTEGER NOT NULL DEFAULT 0,
-              volume_above_expected_flag INTEGER NOT NULL DEFAULT 0
+              inactive_vendor_flag INTEGER NOT NULL DEFAULT 0,
+              volume_above_expected_flag INTEGER NOT NULL DEFAULT 0,
+              weighbridge_mismatch_flag INTEGER NOT NULL DEFAULT 0,
+              confirmation_status TEXT,
+              confirmation_url TEXT
+            )
+          ''');
+
+          await db.execute('''
+            CREATE TABLE local_daily_trips (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              collector_id INTEGER,
+              trip_date TEXT NOT NULL,
+              total_distance_km REAL NOT NULL DEFAULT 0,
+              fuel_trip_cost REAL NOT NULL DEFAULT 0,
+              collector_pay REAL NOT NULL DEFAULT 0,
+              notes TEXT,
+              sync_status TEXT NOT NULL DEFAULT 'pending',
+              UNIQUE(collector_id, trip_date)
             )
           ''');
 
@@ -165,6 +190,41 @@ class LocalDatabase {
               } catch (_) {}
             }
           }
+          if (oldVersion < 5) {
+            const altersV5 = [
+              'ALTER TABLE local_vendors ADD COLUMN iscc_expiry_date TEXT',
+              'ALTER TABLE local_vendors ADD COLUMN primary_phone TEXT',
+              "ALTER TABLE local_containers ADD COLUMN custody_state TEXT NOT NULL DEFAULT 'at_vendor'",
+              "ALTER TABLE offline_collections ADD COLUMN handling_mode TEXT NOT NULL DEFAULT 'swap'",
+              'ALTER TABLE offline_collections ADD COLUMN density_used REAL NOT NULL DEFAULT 0.92',
+              'ALTER TABLE offline_collections ADD COLUMN weighbridge_kg REAL',
+              'ALTER TABLE offline_collections ADD COLUMN gps_low_accuracy_flag INTEGER NOT NULL DEFAULT 0',
+              'ALTER TABLE offline_collections ADD COLUMN inactive_vendor_flag INTEGER NOT NULL DEFAULT 0',
+              'ALTER TABLE offline_collections ADD COLUMN weighbridge_mismatch_flag INTEGER NOT NULL DEFAULT 0',
+              'ALTER TABLE offline_collections ADD COLUMN confirmation_status TEXT',
+              'ALTER TABLE offline_collections ADD COLUMN confirmation_url TEXT',
+            ];
+            for (final sql in altersV5) {
+              try {
+                await db.execute(sql);
+              } catch (_) {}
+            }
+            try {
+              await db.execute('''
+                CREATE TABLE IF NOT EXISTS local_daily_trips (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  collector_id INTEGER,
+                  trip_date TEXT NOT NULL,
+                  total_distance_km REAL NOT NULL DEFAULT 0,
+                  fuel_trip_cost REAL NOT NULL DEFAULT 0,
+                  collector_pay REAL NOT NULL DEFAULT 0,
+                  notes TEXT,
+                  sync_status TEXT NOT NULL DEFAULT 'pending',
+                  UNIQUE(collector_id, trip_date)
+                )
+              ''');
+            } catch (_) {}
+          }
         },
       ),
     );
@@ -179,6 +239,8 @@ class LocalDatabase {
     required List<LocalVendor> vendors,
     required List<LocalContainer> containers,
     required String serverTime,
+    double densityKgPerLiter = 0.92,
+    double gpsThresholdMeters = 200.0,
   }) async {
     final db = await database;
     await db.transaction((txn) async {
@@ -197,7 +259,110 @@ class LocalDatabase {
         {'key': 'last_master_sync', 'value': serverTime},
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+      await txn.insert(
+        'sync_meta',
+        {'key': 'density_kg_per_liter', 'value': densityKgPerLiter.toString()},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await txn.insert(
+        'sync_meta',
+        {'key': 'gps_mismatch_threshold_meters', 'value': gpsThresholdMeters.toString()},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     });
+  }
+
+  Future<double> getConfiguredDensity() async {
+    final db = await database;
+    final rows = await db.query('sync_meta', where: 'key = ?', whereArgs: ['density_kg_per_liter']);
+    if (rows.isEmpty) return 0.92;
+    final val = double.tryParse((rows.first['value'] as String?) ?? '');
+    return (val != null && val > 0) ? val : 0.92;
+  }
+
+  Future<double> getGpsThresholdMeters() async {
+    final db = await database;
+    final rows = await db.query('sync_meta', where: 'key = ?', whereArgs: ['gps_mismatch_threshold_meters']);
+    if (rows.isEmpty) return 200.0;
+    final val = double.tryParse((rows.first['value'] as String?) ?? '');
+    return (val != null && val > 0) ? val : 200.0;
+  }
+
+  Future<void> markContainerCollectedLocally(int containerId) async {
+    final db = await database;
+    await db.update(
+      'local_containers',
+      {'custody_state': 'collected'},
+      where: 'id = ?',
+      whereArgs: [containerId],
+    );
+  }
+
+  Future<void> upsertLocalTrip(LocalDailyTrip trip) async {
+    final db = await database;
+    final existing = await db.query(
+      'local_daily_trips',
+      where: trip.collectorId != null
+          ? 'collector_id = ? AND trip_date = ?'
+          : 'collector_id IS NULL AND trip_date = ?',
+      whereArgs: trip.collectorId != null ? [trip.collectorId, trip.tripDate] : [trip.tripDate],
+      limit: 1,
+    );
+
+    if (existing.isEmpty) {
+      await db.insert('local_daily_trips', trip.toDb());
+    } else {
+      await db.update(
+        'local_daily_trips',
+        {
+          'total_distance_km': trip.totalDistanceKm,
+          'fuel_trip_cost': trip.fuelTripCost,
+          'collector_pay': trip.collectorPay,
+          'notes': trip.notes,
+          'sync_status': trip.syncStatus,
+        },
+        where: 'id = ?',
+        whereArgs: [existing.first['id']],
+      );
+    }
+  }
+
+  Future<LocalDailyTrip?> getTripForDate(String tripDate, {int? collectorId}) async {
+    final db = await database;
+    final rows = await db.query(
+      'local_daily_trips',
+      where: collectorId != null
+          ? '(collector_id = ? OR collector_id IS NULL) AND trip_date = ?'
+          : 'trip_date = ?',
+      whereArgs: collectorId != null ? [collectorId, tripDate] : [tripDate],
+      orderBy: 'id DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return LocalDailyTrip.fromDb(rows.first);
+  }
+
+  Future<List<LocalDailyTrip>> getPendingTrips({int? collectorId}) async {
+    final db = await database;
+    final rows = await db.query(
+      'local_daily_trips',
+      where: collectorId != null
+          ? "sync_status != 'synced' AND (collector_id = ? OR collector_id IS NULL)"
+          : "sync_status != 'synced'",
+      whereArgs: collectorId != null ? [collectorId] : null,
+      orderBy: 'trip_date ASC',
+    );
+    return rows.map(LocalDailyTrip.fromDb).toList();
+  }
+
+  Future<void> markTripSynced(int id) async {
+    final db = await database;
+    await db.update(
+      'local_daily_trips',
+      {'sync_status': 'synced'},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   Future<String?> getLastMasterSync() async {
@@ -354,9 +519,14 @@ class LocalDatabase {
     required String syncedAt,
     required bool gpsMismatchFlag,
     required bool containerMismatchFlag,
+    bool gpsLowAccuracyFlag = false,
     bool containerOverloadFlag = false,
     bool inactiveContainerFlag = false,
+    bool inactiveVendorFlag = false,
     bool volumeAboveExpectedFlag = false,
+    bool weighbridgeMismatchFlag = false,
+    String? confirmationStatus,
+    String? confirmationUrl,
   }) async {
     final db = await database;
     await db.update(
@@ -367,10 +537,15 @@ class LocalDatabase {
         'server_event_id': serverEventId,
         'synced_at': syncedAt,
         'gps_mismatch_flag': gpsMismatchFlag ? 1 : 0,
+        'gps_low_accuracy_flag': gpsLowAccuracyFlag ? 1 : 0,
         'container_mismatch_flag': containerMismatchFlag ? 1 : 0,
         'container_overload_flag': containerOverloadFlag ? 1 : 0,
         'inactive_container_flag': inactiveContainerFlag ? 1 : 0,
+        'inactive_vendor_flag': inactiveVendorFlag ? 1 : 0,
         'volume_above_expected_flag': volumeAboveExpectedFlag ? 1 : 0,
+        'weighbridge_mismatch_flag': weighbridgeMismatchFlag ? 1 : 0,
+        'confirmation_status': confirmationStatus,
+        'confirmation_url': confirmationUrl,
       },
       where: 'client_event_uuid = ?',
       whereArgs: [clientEventUuid],

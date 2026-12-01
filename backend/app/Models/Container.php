@@ -12,6 +12,7 @@ class Container extends Model
     use HasFactory;
 
     public const STATUSES = ['active', 'damaged', 'retired'];
+    public const CUSTODY_STATES = ['at_vendor', 'collected', 'at_depot', 'damaged', 'retired'];
 
     public const STANDARD_TIERS = [
         '10L Jerrycan' => 10,
@@ -28,6 +29,7 @@ class Container extends Model
         'capacity_liters',
         'assigned_vendor_id',
         'status',
+        'custody_state',
         'last_scanned_at',
     ];
 

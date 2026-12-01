@@ -13,7 +13,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -25,7 +27,7 @@ class VendorController extends Controller
     {
         $query = Vendor::query()
             ->with([
-                'containers:id,assigned_vendor_id,qualiplast_tier,capacity_liters,status',
+                'containers:id,assigned_vendor_id,qualiplast_tier,capacity_liters,status,custody_state',
                 'assignedCollector:id,name,assigned_area',
             ])
             ->withCount(['containers', 'documents']);
@@ -156,8 +158,15 @@ class VendorController extends Controller
             ipAddress: $request->ip()
         );
 
-        return redirect()->route('admin.vendors.index')
+        $redirect = redirect()->route('admin.vendors.index')
             ->with('success', "Vendor {$vendor->vendor_code} registered successfully.");
+
+        $warnings = $this->buildVendorWarnings($vendor);
+        if (! empty($warnings)) {
+            $redirect->with('warning', implode(' ', $warnings));
+        }
+
+        return $redirect;
     }
 
     public function edit(Vendor $vendor): View
@@ -205,6 +214,31 @@ class VendorController extends Controller
         $validated = $this->validateVendor($request, $vendor);
         $attributes = $this->prepareVendorAttributes($request, $validated);
 
+        $auditFields = [
+            'vendor_code',
+            'name',
+            'legal_name',
+            'tier',
+            'address',
+            'area_zone',
+            'assigned_collector_id',
+            'gps_lat',
+            'gps_lng',
+            'mou_status',
+            'mou_expiry_date',
+            'qualiplast_tier',
+            'expected_monthly_volume',
+            'expected_volume_unit',
+            'produces_10_plus_tonnes_monthly',
+            'has_animal_origin',
+            'iscc_declaration_status',
+            'iscc_signed_date',
+            'iscc_expiry_date',
+            'is_active',
+            'contact_chain_json',
+        ];
+        $before = $vendor->only($auditFields);
+
         DB::transaction(function () use ($request, $vendor, $validated, $attributes) {
             if ($request->hasFile('iscc_doc')) {
                 $isccFile = $request->file('iscc_doc');
@@ -228,6 +262,8 @@ class VendorController extends Controller
             $this->storeUploadedDocuments($request, $vendor, $validated, $replaceDocId);
         });
 
+        $changes = $this->auditService->computeDiff($before, $vendor->fresh()->only($auditFields));
+
         $this->auditService->log(
             actorUserId: $request->user()->id,
             action: 'vendor_updated',
@@ -240,12 +276,20 @@ class VendorController extends Controller
                 'has_animal_origin' => $vendor->has_animal_origin,
                 'produces_10_plus_tonnes_monthly' => $vendor->produces_10_plus_tonnes_monthly,
                 'iscc_declaration_status' => $vendor->iscc_declaration_status,
+                'changes' => $changes,
             ],
             ipAddress: $request->ip()
         );
 
-        return redirect()->route('admin.vendors.index')
+        $redirect = redirect()->route('admin.vendors.index')
             ->with('success', "Vendor {$vendor->vendor_code} updated.");
+
+        $warnings = $this->buildVendorWarnings($vendor);
+        if (! empty($warnings)) {
+            $redirect->with('warning', implode(' ', $warnings));
+        }
+
+        return $redirect;
     }
 
     public function uploadDocument(Request $request, Vendor $vendor): RedirectResponse
@@ -341,7 +385,13 @@ class VendorController extends Controller
 
     private function validateVendor(Request $request, ?Vendor $vendor = null): array
     {
-        return $request->validate([
+        if ($request->filled('expected_monthly_volume')) {
+            $request->merge([
+                'expected_monthly_volume' => str_replace(',', '.', (string) $request->input('expected_monthly_volume')),
+            ]);
+        }
+
+        $validated = $request->validate([
             'vendor_code' => [
                 'required',
                 'string',
@@ -387,8 +437,24 @@ class VendorController extends Controller
                 ),
             ],
             'onboarding_docs.*' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
+            'contact_names' => ['required', 'array', 'min:1'],
+            'contact_names.*' => ['nullable', 'string', 'max:120'],
+            'contact_roles.*' => ['nullable', 'string', 'max:80'],
+            'contact_phones' => ['required', 'array', 'min:1'],
+            'contact_phones.*' => ['nullable', 'string', 'max:30', $this->phoneValidationRule()],
             'contact_emails.*' => ['nullable', 'email', 'max:150'],
+            'primary_contact_index' => ['nullable', 'integer', 'min:0'],
         ]);
+
+        $contacts = $this->extractContactChain($request);
+        $validPrimary = collect($contacts)->first(fn ($c) => ! empty($c['is_primary']) && ! empty($c['name']) && ! empty($c['phone']));
+        if (! $validPrimary) {
+            throw ValidationException::withMessages([
+                'contact_phones' => 'At least one contact with a name and valid phone number (7-20 digits) is required.',
+            ]);
+        }
+
+        return $validated;
     }
 
     private function prepareVendorAttributes(Request $request, array $validated): array
@@ -401,7 +467,11 @@ class VendorController extends Controller
             'doc_issue_date',
             'doc_expiry_date',
             'replace_document_id',
+            'contact_names',
+            'contact_roles',
+            'contact_phones',
             'contact_emails',
+            'primary_contact_index',
         ])->toArray();
 
         $attributes['area_zone'] = isset($attributes['area_zone']) ? trim((string) $attributes['area_zone']) ?: null : null;
@@ -421,23 +491,77 @@ class VendorController extends Controller
         $roles = $request->input('contact_roles', []);
         $phones = $request->input('contact_phones', []);
         $emails = $request->input('contact_emails', []);
+        $requestedPrimary = (int) $request->input('primary_contact_index', 0);
 
         $chain = [];
+        $hasPrimary = false;
+
         foreach ($names as $i => $name) {
             $name = trim((string) $name);
             if ($name === '') {
                 continue;
             }
             $email = trim((string) ($emails[$i] ?? ''));
+            $isPrimary = ((int) $i === $requestedPrimary);
+            if ($isPrimary) {
+                $hasPrimary = true;
+            }
+
             $chain[] = [
                 'name' => $name,
                 'role' => trim((string) ($roles[$i] ?? '')),
                 'phone' => trim((string) ($phones[$i] ?? '')),
                 'email' => $email !== '' ? $email : null,
+                'is_primary' => $isPrimary,
             ];
         }
 
+        if (! $hasPrimary && count($chain) > 0) {
+            $chain[0]['is_primary'] = true;
+        }
+
         return $chain;
+    }
+
+    private function phoneValidationRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            if ($value === null || trim((string) $value) === '') {
+                return;
+            }
+            $raw = trim((string) $value);
+            $digits = preg_replace('/\D+/', '', $raw) ?? '';
+            if (! preg_match('/^\+?[0-9\s\-]{7,30}$/', $raw) || strlen($digits) < 7 || strlen($digits) > 20) {
+                $fail('Phone numbers must contain 7 to 20 digits (e.g. +233 24 000 0000).');
+            }
+        };
+    }
+
+    /**
+     * Builds non-blocking operational warnings (duplicate vendor name, outside Ghana GPS).
+     *
+     * @return array<int, string>
+     */
+    private function buildVendorWarnings(Vendor $vendor): array
+    {
+        $warnings = [];
+
+        $duplicateExists = Vendor::query()
+            ->whereRaw('LOWER(name) = ?', [Str::lower(trim($vendor->name))])
+            ->where('id', '!=', $vendor->id)
+            ->exists();
+
+        if ($duplicateExists) {
+            $warnings[] = "Duplicate name notice: another vendor named \"{$vendor->name}\" already exists.";
+        }
+
+        $lat = (float) $vendor->gps_lat;
+        $lng = (float) $vendor->gps_lng;
+        if ($lat < 4.5 || $lat > 11.2 || $lng < -3.3 || $lng > 1.3) {
+            $warnings[] = "GPS coordinates ({$lat}, {$lng}) appear outside Ghana bounding box — verify pin accuracy.";
+        }
+
+        return $warnings;
     }
 
     private function storeUploadedDocuments(

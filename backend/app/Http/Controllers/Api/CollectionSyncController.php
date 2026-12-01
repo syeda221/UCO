@@ -22,19 +22,36 @@ class CollectionSyncController extends Controller
 
     public function sync(Request $request): JsonResponse
     {
+        foreach ([
+            'volume_liters',
+            'field_ffa_percent',
+            'field_miu_percent',
+            'weighbridge_kg',
+            'payment_amount',
+            'collector_pay',
+            'fuel_trip_cost',
+            'trip_distance_km',
+        ] as $numericField) {
+            if ($request->filled($numericField)) {
+                $request->merge([$numericField => str_replace(',', '.', (string) $request->input($numericField))]);
+            }
+        }
+
         $validated = $request->validate([
             'client_event_uuid' => ['required', 'uuid'],
             'vendor_id' => ['required', 'integer', 'exists:vendors,id'],
             'container_id' => ['nullable', 'integer', 'required_without:container_qr_code'],
             'container_qr_code' => ['nullable', 'string', 'max:64', 'required_without:container_id'],
             'scan_method' => ['required', Rule::in(CollectionEvent::SCAN_METHODS)],
+            'handling_mode' => ['nullable', Rule::in(CollectionEvent::HANDLING_MODES)],
             'fallback_reason' => ['nullable', 'string', 'max:255', 'required_if:scan_method,manual_fallback'],
             'collected_at' => ['required', 'date'],
             'gps_lat' => ['required', 'numeric', 'between:-90,90'],
             'gps_lng' => ['required', 'numeric', 'between:-180,180'],
             'gps_accuracy_meters' => ['nullable', 'numeric', 'min:0', 'max:10000'],
             'gps_is_mocked' => ['nullable', 'boolean'],
-            'volume_liters' => ['required', 'numeric', 'gt:0', 'max:50000'],
+            'volume_liters' => ['required', 'numeric', 'min:0.1', 'max:50000'],
+            'weighbridge_kg' => ['nullable', 'numeric', 'min:0.1', 'max:100000'],
             'field_ffa_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'field_miu_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'field_device_type' => ['required', Rule::in(CollectionEvent::DEVICE_TYPES)],
@@ -56,15 +73,24 @@ class CollectionSyncController extends Controller
             'event' => [
                 'id' => $event->id,
                 'client_event_uuid' => $event->client_event_uuid,
+                'daily_trip_id' => $event->daily_trip_id,
+                'handling_mode' => $event->handling_mode,
                 'synced_at' => $event->synced_at?->toIso8601String(),
                 'volume_liters' => $event->volume_liters,
+                'density_used' => (float) ($event->density_used ?? CollectionEvent::UCO_DENSITY_KG_PER_LITER),
                 'volume_kg' => $event->computedKg(),
+                'weighbridge_kg' => $event->weighbridge_kg,
+                'weighbridge_mismatch_flag' => (bool) $event->weighbridge_mismatch_flag,
                 'gps_distance_meters' => $event->gps_distance_meters,
                 'gps_mismatch_flag' => (bool) $event->gps_mismatch_flag,
+                'gps_low_accuracy_flag' => (bool) $event->gps_low_accuracy_flag,
                 'container_mismatch_flag' => (bool) $event->container_mismatch_flag,
                 'container_overload_flag' => (bool) $event->container_overload_flag,
                 'inactive_container_flag' => (bool) $event->inactive_container_flag,
+                'inactive_vendor_flag' => (bool) $event->inactive_vendor_flag,
                 'volume_above_expected_flag' => (bool) $event->volume_above_expected_flag,
+                'confirmation_status' => $event->confirmation?->status,
+                'confirmation_url' => $event->confirmation ? route('confirm.show', $event->confirmation->token) : null,
                 'photos_count' => $event->photos->count(),
             ],
         ], $result['status'] === 'created' ? 201 : 200);
@@ -173,6 +199,7 @@ class CollectionSyncController extends Controller
             'vendor:id,vendor_code,name,tier',
             'container:id,qr_code,qualiplast_tier',
             'photos:id,collection_event_id,photo_type,sha256_hash',
+            'confirmation:id,collection_event_id,token,status',
         ])
             ->where('collector_id', $request->user()->id)
             ->orderByDesc('collected_at')
@@ -185,6 +212,7 @@ class CollectionSyncController extends Controller
                     'vendor' => $event->vendor,
                     'container' => $event->container,
                     'scan_method' => $event->scan_method,
+                    'handling_mode' => $event->handling_mode,
                     'fallback_reason' => $event->fallback_reason,
                     'collected_at' => $event->collected_at?->toIso8601String(),
                     'synced_at' => $event->synced_at?->toIso8601String(),
@@ -192,7 +220,10 @@ class CollectionSyncController extends Controller
                     'gps_lng' => $event->gps_lng,
                     'gps_accuracy_meters' => $event->gps_accuracy_meters,
                     'volume_liters' => $event->volume_liters,
+                    'density_used' => (float) ($event->density_used ?? CollectionEvent::UCO_DENSITY_KG_PER_LITER),
                     'volume_kg' => $event->computedKg(),
+                    'weighbridge_kg' => $event->weighbridge_kg,
+                    'weighbridge_mismatch_flag' => (bool) $event->weighbridge_mismatch_flag,
                     'field_ffa_percent' => $event->field_ffa_percent,
                     'field_miu_percent' => $event->field_miu_percent,
                     'field_device_type' => $event->field_device_type,
@@ -204,10 +235,14 @@ class CollectionSyncController extends Controller
                     'trip_distance_km' => $event->trip_distance_km,
                     'receipt_channel' => $event->receipt_channel,
                     'gps_mismatch_flag' => (bool) $event->gps_mismatch_flag,
+                    'gps_low_accuracy_flag' => (bool) $event->gps_low_accuracy_flag,
                     'container_mismatch_flag' => (bool) $event->container_mismatch_flag,
                     'container_overload_flag' => (bool) $event->container_overload_flag,
                     'inactive_container_flag' => (bool) $event->inactive_container_flag,
+                    'inactive_vendor_flag' => (bool) $event->inactive_vendor_flag,
                     'volume_above_expected_flag' => (bool) $event->volume_above_expected_flag,
+                    'confirmation_status' => $event->confirmation?->status,
+                    'confirmation_url' => $event->confirmation ? route('confirm.show', $event->confirmation->token) : null,
                     'photos_count' => $event->photos->count(),
                 ];
             });

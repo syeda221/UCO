@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import '../core/theme.dart';
 import '../models/local_models.dart';
@@ -25,14 +26,29 @@ class QrScannerScreen extends StatefulWidget {
   State<QrScannerScreen> createState() => _QrScannerScreenState();
 }
 
-class _QrScannerScreenState extends State<QrScannerScreen> {
+class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProviderStateMixin {
   final MobileScannerController _scannerController = MobileScannerController();
+  late final AnimationController _scanAnimCtrl;
+  late final DateTime _openedAt;
   bool _torchOn = false;
   bool _processing = false;
+  bool _matched = false;
+  LocalContainer? _matchedContainer;
   String? _statusMessage;
 
   @override
+  void initState() {
+    super.initState();
+    _openedAt = DateTime.now();
+    _scanAnimCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat(reverse: true);
+  }
+
+  @override
   void dispose() {
+    _scanAnimCtrl.dispose();
     _scannerController.dispose();
     super.dispose();
   }
@@ -44,8 +60,15 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 
     setState(() {
       _processing = true;
-      _statusMessage = 'Checking $code...';
+      _statusMessage = 'Scanning $code...';
     });
+
+    // Ensure the scanner animation is briefly visible even when QR is already in view.
+    final elapsedMs = DateTime.now().difference(_openedAt).inMilliseconds;
+    if (elapsedMs < 350) {
+      await Future<void>.delayed(Duration(milliseconds: 350 - elapsedMs));
+    }
+    if (!mounted) return;
 
     final container = await LocalDatabase.instance.findContainerByQr(code);
     if (!mounted) return;
@@ -53,10 +76,22 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     if (container == null) {
       setState(() {
         _processing = false;
+        _matched = false;
+        _matchedContainer = null;
         _statusMessage = 'Unknown QR "$code" — use registered container or fallback.';
       });
       return;
     }
+
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _matched = true;
+      _matchedContainer = container;
+      _statusMessage = 'Verified: ${container.qrCode} • ${container.qualiplastTier}';
+    });
+
+    await Future<void>.delayed(const Duration(milliseconds: 650));
+    if (!mounted) return;
 
     Navigator.of(context).pop(
       QrScanResult(container: container, scanMethod: 'qr_scan'),
@@ -115,7 +150,9 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                   items: containers
                       .map((c) => DropdownMenuItem(
                             value: c,
-                            child: Text('${c.qrCode} • ${c.qualiplastTier}'),
+                            child: Text(
+                              '${c.qrCode} • ${c.qualiplastTier}${c.custodyState == 'collected' ? ' (In Transit)' : ''}',
+                            ),
                           ))
                       .toList(),
                   onChanged: (v) {
@@ -208,12 +245,91 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                     ],
                   ),
                   Center(
-                    child: Container(
-                      width: 240,
-                      height: 240,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: UcoColors.lime, width: 3),
-                        borderRadius: BorderRadius.circular(24),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Container(
+                        width: 248,
+                        height: 248,
+                        decoration: BoxDecoration(
+                          color: _matched ? UcoColors.lime.withValues(alpha: 0.16) : Colors.transparent,
+                          border: Border.all(
+                            color: UcoColors.lime,
+                            width: _matched ? 4 : 3,
+                          ),
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Stack(
+                          children: [
+                            if (!_matched)
+                              AnimatedBuilder(
+                                animation: _scanAnimCtrl,
+                                builder: (_, _) {
+                                  final topPos = 12.0 + (_scanAnimCtrl.value * 212.0);
+                                  return Positioned(
+                                    left: 14,
+                                    right: 14,
+                                    top: topPos,
+                                    child: Container(
+                                      height: 3,
+                                      decoration: BoxDecoration(
+                                        color: UcoColors.lime,
+                                        borderRadius: BorderRadius.circular(999),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: UcoColors.lime.withValues(alpha: 0.85),
+                                            blurRadius: 12,
+                                            spreadRadius: 2,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              )
+                            else
+                              Center(
+                                child: Container(
+                                  margin: const EdgeInsets.symmetric(horizontal: 18),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  decoration: BoxDecoration(
+                                    color: UcoColors.charcoal.withValues(alpha: 0.92),
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(color: UcoColors.lime, width: 1.5),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const CircleAvatar(
+                                        radius: 18,
+                                        backgroundColor: UcoColors.lime,
+                                        child: Icon(Icons.check_rounded, color: UcoColors.ink, size: 22),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        _matchedContainer?.qrCode ?? 'QR Matched',
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: UcoColors.lime,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      if (_matchedContainer != null)
+                                        Text(
+                                          _matchedContainer!.qualiplastTier,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

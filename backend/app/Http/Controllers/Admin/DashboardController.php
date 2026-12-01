@@ -52,12 +52,16 @@ class DashboardController extends Controller
         $flaggedCount = (clone $effectiveEventsQuery)
             ->where(function ($q) {
                 $q->where('gps_mismatch_flag', true)
+                    ->orWhere('gps_low_accuracy_flag', true)
                     ->orWhere('scan_method', 'manual_fallback')
                     ->orWhere('container_mismatch_flag', true)
                     ->orWhere('container_overload_flag', true)
                     ->orWhere('inactive_container_flag', true)
+                    ->orWhere('inactive_vendor_flag', true)
                     ->orWhere('volume_above_expected_flag', true)
-                    ->orWhere('gps_is_mocked', true);
+                    ->orWhere('weighbridge_mismatch_flag', true)
+                    ->orWhere('gps_is_mocked', true)
+                    ->orWhereHas('confirmation', fn ($cq) => $cq->where('status', 'disputed'));
             })
             ->count();
 

@@ -51,7 +51,14 @@ class ApiClient {
     }
   }
 
-  Future<({String serverTime, Map<String, dynamic>? collectorProfile, List<LocalVendor> vendors, List<LocalContainer> containers})> fetchMasterData() async {
+  Future<({
+    String serverTime,
+    double densityKgPerLiter,
+    double gpsThresholdMeters,
+    Map<String, dynamic>? collectorProfile,
+    List<LocalVendor> vendors,
+    List<LocalContainer> containers,
+  })> fetchMasterData() async {
     final token = await AppConfig.getToken();
     if (token == null) throw ApiUnauthorizedException('Missing auth token.');
     final baseUrl = await AppConfig.getBaseUrl();
@@ -59,6 +66,9 @@ class ApiClient {
     try {
       final res = await _buildDio(baseUrl, token: token).get('/master-data');
       final data = Map<String, dynamic>.from(res.data as Map);
+      final settings = data['settings'] is Map
+          ? Map<String, dynamic>.from(data['settings'] as Map)
+          : <String, dynamic>{};
       final collectorProfile = data['collector_profile'] is Map
           ? Map<String, dynamic>.from(data['collector_profile'] as Map)
           : null;
@@ -70,6 +80,8 @@ class ApiClient {
           .toList();
       return (
         serverTime: data['server_time'] as String,
+        densityKgPerLiter: ((settings['density_kg_per_liter'] as num?) ?? 0.92).toDouble(),
+        gpsThresholdMeters: ((settings['gps_mismatch_threshold_meters'] as num?) ?? 200.0).toDouble(),
         collectorProfile: collectorProfile,
         vendors: vendors,
         containers: containers,
@@ -77,6 +89,25 @@ class ApiClient {
     } on DioException catch (e) {
       if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
         throw ApiUnauthorizedException('Account inactive or session expired.');
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> syncDailyTrip(LocalDailyTrip trip) async {
+    final token = await AppConfig.getToken();
+    if (token == null) throw ApiUnauthorizedException('Missing auth token.');
+    final baseUrl = await AppConfig.getBaseUrl();
+
+    try {
+      final res = await _buildDio(baseUrl, token: token).post(
+        '/trips/sync',
+        data: trip.toSyncPayload(),
+      );
+      return Map<String, dynamic>.from(res.data as Map);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
+        throw ApiUnauthorizedException('Collector access revoked or expired.');
       }
       rethrow;
     }

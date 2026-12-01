@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
 use App\Models\Container;
 use App\Models\Vendor;
 use Illuminate\Http\JsonResponse;
@@ -55,7 +56,16 @@ class MasterDataController extends Controller
                 'produces_10_plus_tonnes_monthly',
                 'has_animal_origin',
                 'iscc_declaration_status',
-            ]);
+                'iscc_expiry_date',
+                'contact_chain_json',
+            ])->map(function (Vendor $v) {
+                $primary = $v->primaryContact();
+                $arr = $v->toArray();
+                unset($arr['contact_chain_json']);
+                $arr['primary_phone'] = $primary['phone'] ?? null;
+
+                return $arr;
+            });
 
         $containers = Container::query()
             ->where('status', 'active')
@@ -67,10 +77,15 @@ class MasterDataController extends Controller
                 'capacity_liters',
                 'assigned_vendor_id',
                 'status',
+                'custody_state',
             ]);
 
         return response()->json([
             'server_time' => now()->utc()->toIso8601String(),
+            'settings' => [
+                'density_kg_per_liter' => AppSetting::ucoDensity(),
+                'gps_mismatch_threshold_meters' => AppSetting::gpsThresholdMeters(),
+            ],
             'collector_profile' => [
                 'id' => $collector->id,
                 'name' => $collector->name,

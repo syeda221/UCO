@@ -35,6 +35,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int _pendingPhotos = 0;
   int _todayCount = 0;
   double _todayLiters = 0;
+  double _density = 0.92;
+  LocalDailyTrip? _todayTrip;
 
   List<OfflineCollection> _collections = [];
   List<LocalVendor> _vendors = [];
@@ -70,6 +72,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final area = await AppConfig.getCollectorArea();
     final vehicle = await AppConfig.getCollectorVehicle();
     final masterSync = await LocalDatabase.instance.getLastMasterSync();
+    final density = await LocalDatabase.instance.getConfiguredDensity();
+    final todayDate = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+    final todayTrip = await LocalDatabase.instance.getTripForDate(todayDate, collectorId: collectorId);
     final stats = await LocalDatabase.instance.getDashboardStats(collectorId: collectorId);
     final collections = await LocalDatabase.instance.getCollections(collectorId: collectorId);
     final vendors = await LocalDatabase.instance.getVendors();
@@ -85,6 +90,8 @@ class _HomeScreenState extends State<HomeScreen> {
       _assignedArea = area;
       _vehicleDetails = vehicle;
       _lastMasterSync = masterSync;
+      _density = density;
+      _todayTrip = todayTrip;
       _pendingEvents = stats.pendingEvents;
       _pendingPhotos = stats.pendingPhotos;
       _todayCount = stats.todayCount;
@@ -153,6 +160,77 @@ class _HomeScreenState extends State<HomeScreen> {
     if (created == true || mounted) {
       await _loadData();
       _loadServerHistory();
+    }
+  }
+
+  Future<void> _openDailyTripDialog() async {
+    final todayDate = DateTime.now().toUtc().toIso8601String().substring(0, 10);
+    final distCtrl = TextEditingController(
+      text: (_todayTrip?.totalDistanceKm ?? 0) > 0 ? _todayTrip!.totalDistanceKm.toStringAsFixed(1) : '',
+    );
+    final fuelCtrl = TextEditingController(
+      text: (_todayTrip?.fuelTripCost ?? 0) > 0 ? _todayTrip!.fuelTripCost.toStringAsFixed(2) : '',
+    );
+    final payCtrl = TextEditingController(
+      text: (_todayTrip?.collectorPay ?? 0) > 0 ? _todayTrip!.collectorPay.toStringAsFixed(2) : '',
+    );
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text("Today's Trip & Route Costs ($todayDate)"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: distCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Total Distance Today (km)'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: fuelCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Total Fuel Cost Today'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: payCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Collector Pay / Wage Today'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: UcoColors.lime, foregroundColor: UcoColors.ink),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save Trip', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+
+    if (saved == true) {
+      final trip = LocalDailyTrip(
+        collectorId: _collectorId,
+        tripDate: todayDate,
+        totalDistanceKm: parseLocalizedDouble(distCtrl.text) ?? 0,
+        fuelTripCost: parseLocalizedDouble(fuelCtrl.text) ?? 0,
+        collectorPay: parseLocalizedDouble(payCtrl.text) ?? 0,
+        syncStatus: 'pending',
+      );
+      await LocalDatabase.instance.upsertLocalTrip(trip);
+      if (SyncEngine.instance.isOnline) {
+        SyncEngine.instance.syncAllPending();
+      }
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Today's trip costs saved (auto-syncs proportionally across pickups).")),
+        );
+      }
     }
   }
 
@@ -763,11 +841,58 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: _KpiCard(
                   label: 'Total Collected',
                   value: '${_todayLiters.toStringAsFixed(0)} L',
-                  subLabel: '≈ ${ucoKgFromLiters(_todayLiters).toStringAsFixed(1)} kg',
+                  subLabel: '≈ ${ucoKgFromLiters(_todayLiters, _density).toStringAsFixed(1)} kg',
                   icon: Icons.water_drop_outlined,
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+
+          // Daily Trip & Route Costs Quick Bar
+          InkWell(
+            onTap: _openDailyTripDialog,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: UcoColors.card,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: UcoColors.softCardShadow,
+              ),
+              child: Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 18,
+                    backgroundColor: UcoColors.softLimeBg,
+                    child: Icon(Icons.route_outlined, color: UcoColors.ink, size: 18),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text("Today's Trip & Route Costs", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        Text(
+                          _todayTrip != null
+                              ? '${_todayTrip!.totalDistanceKm.toStringAsFixed(1)} km • Fuel ${_todayTrip!.fuelTripCost.toStringAsFixed(0)} • Pay ${_todayTrip!.collectorPay.toStringAsFixed(0)}'
+                              : 'Tap to log daily mileage, fuel spend & pay',
+                          style: const TextStyle(fontSize: 11, color: UcoColors.mutedInk),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: UcoColors.charcoal,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Text('Update', style: TextStyle(color: UcoColors.lime, fontSize: 11, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: 20),
 
@@ -825,9 +950,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _localPickupCard(OfflineCollection c) {
     final synced = c.syncStatus == 'completed';
     final hasFlag = c.gpsMismatchFlag ||
+        c.gpsLowAccuracyFlag ||
         c.containerMismatchFlag ||
         c.containerOverloadFlag ||
         c.inactiveContainerFlag ||
+        c.inactiveVendorFlag ||
+        c.weighbridgeMismatchFlag ||
         c.volumeAboveExpectedFlag;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1243,9 +1371,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ..._collections.map(_localPickupCard),
             ...remoteOnly.map((s) {
               final hasFlag = s.gpsMismatchFlag ||
+                  s.gpsLowAccuracyFlag ||
                   s.containerMismatchFlag ||
                   s.containerOverloadFlag ||
                   s.inactiveContainerFlag ||
+                  s.inactiveVendorFlag ||
+                  s.weighbridgeMismatchFlag ||
                   s.volumeAboveExpectedFlag;
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),

@@ -183,4 +183,20 @@ class Vendor extends Model
 
         return (float) $this->expected_monthly_volume;
     }
+
+    public function primaryContact(): ?array
+    {
+        $contacts = $this->contact_chain_json;
+        if (! is_array($contacts) || count($contacts) === 0) {
+            return null;
+        }
+
+        foreach ($contacts as $contact) {
+            if (! empty($contact['is_primary'])) {
+                return $contact;
+            }
+        }
+
+        return $contacts[0] ?? null;
+    }
 }

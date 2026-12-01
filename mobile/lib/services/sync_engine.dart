@@ -104,6 +104,8 @@ class SyncEngine extends ChangeNotifier {
         vendors: master.vendors,
         containers: master.containers,
         serverTime: master.serverTime,
+        densityKgPerLiter: master.densityKgPerLiter,
+        gpsThresholdMeters: master.gpsThresholdMeters,
       );
       _authBlockedMessage = null;
       notifyListeners();
@@ -148,10 +150,15 @@ class SyncEngine extends ChangeNotifier {
               serverEventId: eventData['id'] as int,
               syncedAt: (eventData['synced_at'] as String?) ?? DateTime.now().toUtc().toIso8601String(),
               gpsMismatchFlag: (eventData['gps_mismatch_flag'] as bool?) ?? false,
+              gpsLowAccuracyFlag: (eventData['gps_low_accuracy_flag'] as bool?) ?? false,
               containerMismatchFlag: (eventData['container_mismatch_flag'] as bool?) ?? false,
               containerOverloadFlag: (eventData['container_overload_flag'] as bool?) ?? false,
               inactiveContainerFlag: (eventData['inactive_container_flag'] as bool?) ?? false,
+              inactiveVendorFlag: (eventData['inactive_vendor_flag'] as bool?) ?? false,
               volumeAboveExpectedFlag: (eventData['volume_above_expected_flag'] as bool?) ?? false,
+              weighbridgeMismatchFlag: (eventData['weighbridge_mismatch_flag'] as bool?) ?? false,
+              confirmationStatus: eventData['confirmation_status'] as String?,
+              confirmationUrl: eventData['confirmation_url'] as String?,
             );
           }
 
@@ -199,6 +206,25 @@ class SyncEngine extends ChangeNotifier {
         } catch (e) {
           await _db.markCollectionFailed(item.clientEventUuid, _friendlyError(e));
           failed++;
+        }
+      }
+
+      // Also sync any pending daily trip records.
+      if (authError == null) {
+        final pendingTrips = await _db.getPendingTrips(collectorId: currentCollectorId);
+        for (final trip in pendingTrips) {
+          try {
+            await _api.syncDailyTrip(trip);
+            if (trip.id != null) {
+              await _db.markTripSynced(trip.id!);
+            }
+          } on ApiUnauthorizedException catch (e) {
+            authError = e.message;
+            _authBlockedMessage = e.message;
+            break;
+          } catch (_) {
+            // Keep trip pending for next sync window.
+          }
         }
       }
 

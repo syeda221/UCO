@@ -14,6 +14,7 @@ class CollectionEvent extends Model
     use HasFactory;
 
     public const SCAN_METHODS = ['qr_scan', 'manual_fallback'];
+    public const HANDLING_MODES = ['swap', 'pour'];
     public const DEVICE_TYPES = ['colorimetric_kit', 'testo', 'ebro'];
     public const PAYMENT_METHODS = ['cash', 'momo', 'bank', 'credit'];
     public const RECEIPT_CHANNELS = ['none', 'sms', 'whatsapp', 'digital'];
@@ -25,12 +26,15 @@ class CollectionEvent extends Model
         'client_event_uuid',
         'vendor_id',
         'collector_id',
+        'daily_trip_id',
         'container_id',
         'scan_method',
+        'handling_mode',
         'fallback_reason',
         'container_mismatch_flag',
         'container_overload_flag',
         'inactive_container_flag',
+        'inactive_vendor_flag',
         'volume_above_expected_flag',
         'collected_at',
         'synced_at',
@@ -40,8 +44,12 @@ class CollectionEvent extends Model
         'gps_is_mocked',
         'gps_distance_meters',
         'gps_mismatch_flag',
+        'gps_low_accuracy_flag',
         'volume_liters',
         'volume_kg',
+        'density_used',
+        'weighbridge_kg',
+        'weighbridge_mismatch_flag',
         'field_ffa_percent',
         'field_miu_percent',
         'field_device_type',
@@ -65,6 +73,7 @@ class CollectionEvent extends Model
             'container_mismatch_flag' => 'boolean',
             'container_overload_flag' => 'boolean',
             'inactive_container_flag' => 'boolean',
+            'inactive_vendor_flag' => 'boolean',
             'volume_above_expected_flag' => 'boolean',
             'collected_at' => 'datetime',
             'synced_at' => 'datetime',
@@ -75,8 +84,12 @@ class CollectionEvent extends Model
             'gps_is_mocked' => 'boolean',
             'gps_distance_meters' => 'float',
             'gps_mismatch_flag' => 'boolean',
+            'gps_low_accuracy_flag' => 'boolean',
             'volume_liters' => 'float',
             'volume_kg' => 'float',
+            'density_used' => 'float',
+            'weighbridge_kg' => 'float',
+            'weighbridge_mismatch_flag' => 'boolean',
             'field_ffa_percent' => 'float',
             'field_miu_percent' => 'float',
             'payment_amount' => 'float',
@@ -89,7 +102,11 @@ class CollectionEvent extends Model
 
     public function computedKg(): float
     {
-        return (float) ($this->volume_kg ?? round($this->volume_liters * self::UCO_DENSITY_KG_PER_LITER, 2));
+        $density = ($this->density_used !== null && $this->density_used > 0)
+            ? (float) $this->density_used
+            : self::UCO_DENSITY_KG_PER_LITER;
+
+        return (float) ($this->volume_kg ?? round($this->volume_liters * $density, 2));
     }
 
     protected static function booted(): void
@@ -113,9 +130,19 @@ class CollectionEvent extends Model
         return $this->belongsTo(User::class, 'collector_id');
     }
 
+    public function dailyTrip(): BelongsTo
+    {
+        return $this->belongsTo(DailyTrip::class, 'daily_trip_id');
+    }
+
     public function container(): BelongsTo
     {
         return $this->belongsTo(Container::class, 'container_id');
+    }
+
+    public function confirmation(): HasOne
+    {
+        return $this->hasOne(CollectionConfirmation::class, 'collection_event_id');
     }
 
     public function photos(): HasMany

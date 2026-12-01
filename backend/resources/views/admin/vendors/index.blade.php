@@ -143,6 +143,9 @@
                         @foreach($vendors as $vendor)
                             @php
                                 $assignedTiers = $vendor->containers->pluck('qualiplast_tier')->filter()->unique()->values();
+                                $atVendorCount = $vendor->containers->where('custody_state', 'at_vendor')->count();
+                                $inTransitCount = $vendor->containers->where('custody_state', 'collected')->count();
+                                $atDepotCount = $vendor->containers->where('custody_state', 'at_depot')->count();
                             @endphp
                             <tr class="hover:bg-[#F5F5F3]/60 transition align-middle">
                                 <td class="py-3.5 px-3 font-mono text-xs font-bold whitespace-nowrap">
@@ -242,9 +245,14 @@
                                     @endif
                                 </td>
                                 <td class="py-3.5 px-3 text-xs whitespace-nowrap">
-                                    <x-admin.badge tone="neutral">{{ $vendor->containers_count }} QR</x-admin.badge>
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <x-admin.badge tone="neutral">{{ $vendor->containers_count }} QR</x-admin.badge>
+                                        @if($inTransitCount > 0)
+                                            <x-admin.badge tone="amber" title="Collected &amp; in transit">{{ $inTransitCount }} Transit</x-admin.badge>
+                                        @endif
+                                    </div>
                                     <div class="text-[11px] text-[#7A7D78] mt-1">
-                                        {{ $vendor->documents_count }} {{ $vendor->documents_count === 1 ? 'doc' : 'docs' }}
+                                        {{ $atVendorCount }} at site &bull; {{ $atDepotCount }} depot &bull; {{ $vendor->documents_count }} {{ $vendor->documents_count === 1 ? 'doc' : 'docs' }}
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-3 whitespace-nowrap text-right">

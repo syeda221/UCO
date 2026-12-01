@@ -33,6 +33,8 @@ class ContainerController extends Controller
             'total' => Container::count(),
             'active' => Container::where('status', 'active')->count(),
             'assigned' => Container::where('status', 'active')->whereNotNull('assigned_vendor_id')->count(),
+            'in_transit' => Container::where('custody_state', 'collected')->count(),
+            'at_depot' => Container::where('custody_state', 'at_depot')->count(),
             'damaged' => Container::whereIn('status', ['damaged', 'retired'])->count(),
         ];
 
@@ -106,12 +108,19 @@ class ContainerController extends Controller
         ]);
 
         $container = DB::transaction(function () use ($validated, $request) {
+            $status = $validated['status'] ?? 'active';
+            $assignedVendorId = $validated['assigned_vendor_id'] ?? null;
+            $custodyState = $status !== 'active'
+                ? $status
+                : ($assignedVendorId ? 'at_vendor' : 'at_depot');
+
             $container = Container::create([
                 'qr_code' => $validated['qr_code'],
                 'qualiplast_tier' => $validated['qualiplast_tier'],
                 'capacity_liters' => $validated['capacity_liters'],
-                'assigned_vendor_id' => $validated['assigned_vendor_id'] ?? null,
-                'status' => $validated['status'] ?? 'active',
+                'assigned_vendor_id' => $assignedVendorId,
+                'status' => $status,
+                'custody_state' => $custodyState,
             ]);
 
             $this->recordAssignment(
@@ -153,42 +162,70 @@ class ContainerController extends Controller
             'prefix' => ['required', 'string', 'max:20', 'regex:/^[A-Za-z0-9_-]+$/'],
             'qualiplast_tier' => ['required', 'string', Rule::in(array_keys(Container::STANDARD_TIERS))],
             'capacity_liters' => ['required', 'numeric', 'gt:0', 'max:5000'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:100'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
             'assigned_vendor_id' => ['nullable', 'exists:vendors,id'],
         ]);
 
         $prefix = $validated['prefix'];
         $actorId = $request->user()?->id;
+        $assignedVendorId = ! empty($validated['assigned_vendor_id']) ? (int) $validated['assigned_vendor_id'] : null;
+        $custodyState = $assignedVendorId ? 'at_vendor' : 'at_depot';
 
-        $createdCodes = DB::transaction(function () use ($prefix, $validated, $actorId) {
-            $startNum = (Container::where('qr_code', 'like', "{$prefix}-%")->count()) + 1;
+        $createdCodes = DB::transaction(function () use ($prefix, $validated, $actorId, $assignedVendorId, $custodyState) {
+            $existingCodes = Container::where('qr_code', 'like', "{$prefix}-%")->pluck('qr_code')->all();
+            $existingSet = array_flip($existingCodes);
+
+            $startNum = count($existingCodes) + 1;
             $codes = [];
+            $rows = [];
+            $now = now();
             $num = $startNum;
 
             for ($i = 0; $i < $validated['quantity']; $i++) {
                 do {
                     $code = $prefix . '-' . str_pad((string) $num, 3, '0', STR_PAD_LEFT);
                     $num++;
-                } while (Container::where('qr_code', $code)->exists());
+                } while (isset($existingSet[$code]));
 
-                $container = Container::create([
+                $existingSet[$code] = true;
+                $codes[] = $code;
+                $rows[] = [
                     'qr_code' => $code,
                     'qualiplast_tier' => $validated['qualiplast_tier'],
                     'capacity_liters' => $validated['capacity_liters'],
-                    'assigned_vendor_id' => $validated['assigned_vendor_id'] ?? null,
+                    'assigned_vendor_id' => $assignedVendorId,
                     'status' => 'active',
-                ]);
+                    'custody_state' => $custodyState,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+            }
 
-                $this->recordAssignment(
-                    container: $container,
-                    fromVendorId: null,
-                    toVendorId: $container->assigned_vendor_id,
-                    actorId: $actorId,
-                    action: $container->assigned_vendor_id ? 'assigned' : 'created',
-                    notes: 'Batch QR generation'
-                );
+            foreach (array_chunk($rows, 250) as $chunk) {
+                Container::insert($chunk);
+            }
 
-                $codes[] = $code;
+            $action = $assignedVendorId ? 'assigned' : 'created';
+            foreach (array_chunk($codes, 250) as $codeChunk) {
+                $idMap = Container::whereIn('qr_code', $codeChunk)->pluck('id', 'qr_code');
+                $assignRows = [];
+                foreach ($codeChunk as $c) {
+                    if (! isset($idMap[$c])) {
+                        continue;
+                    }
+                    $assignRows[] = [
+                        'container_id' => $idMap[$c],
+                        'from_vendor_id' => null,
+                        'to_vendor_id' => $assignedVendorId,
+                        'assigned_by_user_id' => $actorId,
+                        'action' => $action,
+                        'notes' => 'Batch QR generation',
+                        'created_at' => $now,
+                    ];
+                }
+                if (! empty($assignRows)) {
+                    ContainerAssignment::insert($assignRows);
+                }
             }
 
             return $codes;
@@ -222,17 +259,37 @@ class ContainerController extends Controller
 
         $oldVendorId = $container->assigned_vendor_id;
         $oldStatus = $container->status;
+        $oldCustody = $container->custody_state;
         $newVendorId = array_key_exists('assigned_vendor_id', $validated) && $validated['assigned_vendor_id'] !== null
             ? (int) $validated['assigned_vendor_id']
             : null;
         $newStatus = $validated['status'];
 
-        DB::transaction(function () use ($container, $validated, $oldVendorId, $newVendorId, $oldStatus, $newStatus, $request) {
+        if ($oldCustody === 'collected' && $oldVendorId !== $newVendorId && $newStatus === 'active') {
+            return back()->withErrors([
+                'assigned_vendor_id' => 'Container is currently Collected (In Transit). Mark it At Depot before reassigning or unassigning.',
+            ])->withInput();
+        }
+
+        $newCustodyState = match (true) {
+            $newStatus === 'damaged' => 'damaged',
+            $newStatus === 'retired' => 'retired',
+            $newVendorId === null => 'at_depot',
+            $oldVendorId !== $newVendorId => 'at_vendor',
+            in_array($oldCustody, ['damaged', 'retired'], true) => 'at_vendor',
+            default => $oldCustody ?: 'at_vendor',
+        };
+
+        $auditFields = ['qualiplast_tier', 'capacity_liters', 'assigned_vendor_id', 'status', 'custody_state'];
+        $before = $container->only($auditFields);
+
+        DB::transaction(function () use ($container, $validated, $oldVendorId, $newVendorId, $oldStatus, $newStatus, $newCustodyState, $request) {
             $container->update([
                 'qualiplast_tier' => $validated['qualiplast_tier'] ?? $container->qualiplast_tier,
                 'capacity_liters' => $validated['capacity_liters'] ?? $container->capacity_liters,
                 'assigned_vendor_id' => $newVendorId,
                 'status' => $newStatus,
+                'custody_state' => $newCustodyState,
             ]);
 
             $notes = isset($validated['assignment_notes']) ? trim((string) $validated['assignment_notes']) ?: null : null;
@@ -252,6 +309,8 @@ class ContainerController extends Controller
             }
         });
 
+        $changes = $this->auditService->computeDiff($before, $container->fresh()->only($auditFields));
+
         $this->auditService->log(
             actorUserId: $request->user()->id,
             action: 'container_updated',
@@ -263,12 +322,85 @@ class ContainerController extends Controller
                 'new_vendor_id' => $newVendorId,
                 'old_status' => $oldStatus,
                 'new_status' => $newStatus,
+                'changes' => $changes,
             ],
             ipAddress: $request->ip()
         );
 
         return redirect()->route('admin.containers.index')
             ->with('success', "Container {$container->qr_code} updated.");
+    }
+
+    public function markAtDepot(Request $request, Container $container): RedirectResponse
+    {
+        if ($container->status !== 'active') {
+            return back()->withErrors([
+                'custody' => "Container {$container->qr_code} is {$container->status} and cannot be checked in as active depot stock.",
+            ]);
+        }
+
+        $oldCustody = $container->custody_state;
+        DB::transaction(function () use ($container, $request, $oldCustody) {
+            $container->update(['custody_state' => 'at_depot']);
+            $this->recordAssignment(
+                container: $container,
+                fromVendorId: $container->assigned_vendor_id,
+                toVendorId: $container->assigned_vendor_id,
+                actorId: $request->user()?->id,
+                action: 'checked_in_depot',
+                notes: "Custody changed: {$oldCustody} -> at_depot"
+            );
+        });
+
+        $this->auditService->log(
+            actorUserId: $request->user()->id,
+            action: 'container_custody_changed',
+            entityType: 'container',
+            entityId: $container->id,
+            metadata: [
+                'qr_code' => $container->qr_code,
+                'changes' => ['custody_state' => ['old' => $oldCustody, 'new' => 'at_depot']],
+            ],
+            ipAddress: $request->ip()
+        );
+
+        return back()->with('success', "Container {$container->qr_code} checked in at Depot.");
+    }
+
+    public function returnToVendor(Request $request, Container $container): RedirectResponse
+    {
+        if ($container->status !== 'active' || $container->assigned_vendor_id === null) {
+            return back()->withErrors([
+                'custody' => "Container {$container->qr_code} must be active and assigned to a vendor before returning it to site.",
+            ]);
+        }
+
+        $oldCustody = $container->custody_state;
+        DB::transaction(function () use ($container, $request, $oldCustody) {
+            $container->update(['custody_state' => 'at_vendor']);
+            $this->recordAssignment(
+                container: $container,
+                fromVendorId: $container->assigned_vendor_id,
+                toVendorId: $container->assigned_vendor_id,
+                actorId: $request->user()?->id,
+                action: 'returned_to_vendor',
+                notes: "Custody changed: {$oldCustody} -> at_vendor"
+            );
+        });
+
+        $this->auditService->log(
+            actorUserId: $request->user()->id,
+            action: 'container_custody_changed',
+            entityType: 'container',
+            entityId: $container->id,
+            metadata: [
+                'qr_code' => $container->qr_code,
+                'changes' => ['custody_state' => ['old' => $oldCustody, 'new' => 'at_vendor']],
+            ],
+            ipAddress: $request->ip()
+        );
+
+        return back()->with('success', "Container {$container->qr_code} returned to vendor site.");
     }
 
     public function printQrPdf(Request $request): Response
@@ -334,6 +466,10 @@ class ContainerController extends Controller
 
         if ($status = $request->input('status')) {
             $query->where('status', $status);
+        }
+
+        if ($custody = $request->input('custody_state')) {
+            $query->where('custody_state', $custody);
         }
 
         if ($vendorId = $request->input('vendor_id')) {

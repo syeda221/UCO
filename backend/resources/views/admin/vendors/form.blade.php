@@ -318,7 +318,10 @@
                            class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm font-mono">
                 </div>
             </div>
-            <p class="text-xs text-[#7A7D78]">Note: Field pickups more than 200m from these coordinates will automatically trigger an Admin GPS Mismatch Flag (collector work is not blocked).</p>
+            <p class="text-xs text-[#7A7D78]">Note: Field pickups farther than {{ (int) \App\Models\AppSetting::gpsThresholdMeters() }}m from these coordinates will automatically trigger an Admin GPS Mismatch Flag (collector work is not blocked).</p>
+            <div id="ghana_gps_warning" class="hidden px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900">
+                Warning: Entered GPS coordinates appear outside Ghana boundaries (Lat 4.5 to 11.2, Lng -3.3 to 1.3). Please verify before saving.
+            </div>
         </div>
 
         <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] space-y-5 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
@@ -523,19 +526,32 @@
                             'role' => old("contact_roles.$idx"),
                             'phone' => old("contact_phones.$idx"),
                             'email' => old("contact_emails.$idx"),
+                            'is_primary' => (string) old('primary_contact_index', '0') === (string) $idx,
                         ])->all()
-                        : ($vendor->contact_chain_json ?: [['name' => '', 'role' => '', 'phone' => '', 'email' => '']]);
+                        : ($vendor->contact_chain_json ?: [['name' => '', 'role' => '', 'phone' => '', 'email' => '', 'is_primary' => true]]);
+
+                    $primaryIdx = collect($contacts)->search(fn ($c) => ! empty($c['is_primary']));
+                    if ($primaryIdx === false) {
+                        $primaryIdx = 0;
+                    }
                 @endphp
 
-                @foreach($contacts as $contact)
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 items-center contact-row">
-                        <input type="text" name="contact_names[]" value="{{ $contact['name'] ?? '' }}" placeholder="Contact Name"
-                               class="px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                @foreach($contacts as $idx => $contact)
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center contact-row">
+                        <label class="md:col-span-1 flex items-center gap-1.5 text-xs font-semibold text-[#5D5F5B] cursor-pointer">
+                            <input type="radio" name="primary_contact_index" value="{{ $idx }}"
+                                   class="accent-[#1A1C19] w-4 h-4 contact-primary-radio"
+                                   @checked((int) $primaryIdx === (int) $idx)>
+                            <span class="md:hidden">Primary</span>
+                            <span class="hidden md:inline text-[11px]">Pri</span>
+                        </label>
+                        <input type="text" name="contact_names[]" value="{{ $contact['name'] ?? '' }}" placeholder="Contact Name *"
+                               class="md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
                         <input type="text" name="contact_roles[]" value="{{ $contact['role'] ?? '' }}" placeholder="Role (e.g. Chef / Owner)"
-                               class="px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
-                        <input type="text" name="contact_phones[]" value="{{ $contact['phone'] ?? '' }}" placeholder="Phone number"
-                               class="px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
-                        <div class="flex gap-2 items-center">
+                               class="md:col-span-2 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                        <input type="text" name="contact_phones[]" value="{{ $contact['phone'] ?? '' }}" placeholder="Phone (e.g. +233 24...)*"
+                               class="md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                        <div class="md:col-span-3 flex gap-2 items-center">
                             <input type="email" name="contact_emails[]" value="{{ $contact['email'] ?? '' }}" placeholder="Email (optional)"
                                    class="flex-1 min-w-0 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
                             <button type="button" onclick="removeContactRow(this)" title="Remove row"
@@ -544,6 +560,7 @@
                     </div>
                 @endforeach
             </div>
+            <p class="text-[11px] text-[#7A7D78]">Select one Primary contact (must have a name and 7–20 digit phone number).</p>
         </div>
 
         <div class="flex items-center gap-3">
@@ -705,9 +722,14 @@
                                     <div class="font-mono font-bold text-[#141513]">{{ $c->qr_code }}</div>
                                     <div class="text-[#7A7D78]">{{ $c->qualiplast_tier }} &bull; {{ number_format($c->capacity_liters, 0) }}L</div>
                                 </div>
-                                <span class="px-2.5 py-0.5 rounded-full {{ $c->status === 'active' ? 'bg-[#B6F500] text-[#141513]' : 'bg-red-100 text-red-700' }} font-bold uppercase">
-                                    {{ $c->status }}
-                                </span>
+                                <div class="flex items-center gap-1.5">
+                                    <span class="px-2 py-0.5 rounded-full bg-white border border-[#E6E7E3] text-[#141513] text-[10px] font-bold uppercase">
+                                        {{ str_replace('_', ' ', $c->custody_state ?? 'at_vendor') }}
+                                    </span>
+                                    <span class="px-2.5 py-0.5 rounded-full {{ $c->status === 'active' ? 'bg-[#B6F500] text-[#141513]' : 'bg-red-100 text-red-700' }} font-bold uppercase">
+                                        {{ $c->status }}
+                                    </span>
+                                </div>
                             </div>
                         @endforeach
                     </div>
@@ -772,8 +794,9 @@
             iconAnchor: [22, 22],
         });
 
+        const gpsThresholdMeters = {{ (int) \App\Models\AppSetting::gpsThresholdMeters() }};
         const geofenceCircle = L.circle([defaultLat, defaultLng], {
-            radius: 200,
+            radius: gpsThresholdMeters,
             color: '#4B6700',
             weight: 2.2,
             opacity: 0.85,
@@ -801,6 +824,13 @@
         }).addTo(map);
         setTimeout(() => map.invalidateSize(), 250);
 
+        function checkGhanaBounds(lat, lng) {
+            const warnEl = document.getElementById('ghana_gps_warning');
+            if (!warnEl || isNaN(lat) || isNaN(lng)) return;
+            const outside = lat < 4.5 || lat > 11.2 || lng < -3.3 || lng > 1.3;
+            warnEl.classList.toggle('hidden', !outside);
+        }
+
         function setCoords(lat, lng, zoom = null, msg = null) {
             const fixedLat = Number(lat).toFixed(7);
             const fixedLng = Number(lng).toFixed(7);
@@ -808,6 +838,7 @@
             lngInput.value = fixedLng;
             marker.setLatLng([fixedLat, fixedLng]);
             geofenceCircle.setLatLng([fixedLat, fixedLng]);
+            checkGhanaBounds(Number(lat), Number(lng));
             if (zoom) {
                 map.setView([fixedLat, fixedLng], zoom);
             } else {
@@ -819,13 +850,17 @@
             }
         }
 
-        map.on('click', (e) => setCoords(e.latlng.lat, e.latlng.lng, map.getZoom() < 15 ? 16 : null, 'Pin & 200m geofence updated from map click.'));
+        if (latInput.value && lngInput.value) {
+            checkGhanaBounds(parseFloat(latInput.value), parseFloat(lngInput.value));
+        }
+
+        map.on('click', (e) => setCoords(e.latlng.lat, e.latlng.lng, map.getZoom() < 15 ? 16 : null, `Pin & ${gpsThresholdMeters}m geofence updated from map click.`));
         marker.on('drag', (e) => {
             geofenceCircle.setLatLng(e.target.getLatLng());
         });
         marker.on('dragend', () => {
             const pos = marker.getLatLng();
-            setCoords(pos.lat, pos.lng, null, 'Pin & 200m geofence updated from drag.');
+            setCoords(pos.lat, pos.lng, null, `Pin & ${gpsThresholdMeters}m geofence updated from drag.`);
         });
 
         function syncMapFromInputs() {
@@ -835,6 +870,7 @@
                 marker.setLatLng([lat, lng]);
                 geofenceCircle.setLatLng([lat, lng]);
                 map.setView([lat, lng], 16);
+                checkGhanaBounds(lat, lng);
             }
         }
 
@@ -898,31 +934,66 @@
             }
         }
 
+        function reindexContactRadios() {
+            const container = document.getElementById('contact-chain-list');
+            const rows = container.querySelectorAll('.contact-row');
+            let anyChecked = false;
+            rows.forEach((row, idx) => {
+                const radio = row.querySelector('.contact-primary-radio');
+                if (radio) {
+                    radio.value = String(idx);
+                    if (radio.checked) anyChecked = true;
+                }
+            });
+            if (!anyChecked && rows.length > 0) {
+                const firstRadio = rows[0].querySelector('.contact-primary-radio');
+                if (firstRadio) firstRadio.checked = true;
+            }
+        }
+
         function addContactRow() {
             const container = document.getElementById('contact-chain-list');
+            const idx = container.querySelectorAll('.contact-row').length;
             const row = document.createElement('div');
-            row.className = 'grid grid-cols-1 md:grid-cols-4 gap-3 items-center contact-row';
+            row.className = 'grid grid-cols-1 md:grid-cols-12 gap-3 items-center contact-row';
+
+            const radioLabel = document.createElement('label');
+            radioLabel.className = 'md:col-span-1 flex items-center gap-1.5 text-xs font-semibold text-[#5D5F5B] cursor-pointer';
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'primary_contact_index';
+            radio.value = String(idx);
+            radio.className = 'accent-[#1A1C19] w-4 h-4 contact-primary-radio';
+            const mobSpan = document.createElement('span');
+            mobSpan.className = 'md:hidden';
+            mobSpan.textContent = 'Primary';
+            const deskSpan = document.createElement('span');
+            deskSpan.className = 'hidden md:inline text-[11px]';
+            deskSpan.textContent = 'Pri';
+            radioLabel.appendChild(radio);
+            radioLabel.appendChild(mobSpan);
+            radioLabel.appendChild(deskSpan);
 
             const nameInput = document.createElement('input');
             nameInput.type = 'text';
             nameInput.name = 'contact_names[]';
-            nameInput.placeholder = 'Contact Name';
-            nameInput.className = 'px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
+            nameInput.placeholder = 'Contact Name *';
+            nameInput.className = 'md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
 
             const roleInput = document.createElement('input');
             roleInput.type = 'text';
             roleInput.name = 'contact_roles[]';
             roleInput.placeholder = 'Role';
-            roleInput.className = 'px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
+            roleInput.className = 'md:col-span-2 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
 
             const phoneInput = document.createElement('input');
             phoneInput.type = 'text';
             phoneInput.name = 'contact_phones[]';
-            phoneInput.placeholder = 'Phone number';
-            phoneInput.className = 'px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
+            phoneInput.placeholder = 'Phone (e.g. +233 24...)*';
+            phoneInput.className = 'md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
 
             const emailWrap = document.createElement('div');
-            emailWrap.className = 'flex gap-2 items-center';
+            emailWrap.className = 'md:col-span-3 flex gap-2 items-center';
 
             const emailInput = document.createElement('input');
             emailInput.type = 'email';
@@ -940,6 +1011,7 @@
             emailWrap.appendChild(emailInput);
             emailWrap.appendChild(rmBtn);
 
+            row.appendChild(radioLabel);
             row.appendChild(nameInput);
             row.appendChild(roleInput);
             row.appendChild(phoneInput);
@@ -953,10 +1025,11 @@
             const targetRow = btn.closest('.contact-row');
             if (!targetRow) return;
             if (rows.length <= 1) {
-                targetRow.querySelectorAll('input').forEach((inp) => { inp.value = ''; });
+                targetRow.querySelectorAll('input:not([type="radio"])').forEach((inp) => { inp.value = ''; });
                 return;
             }
             targetRow.remove();
+            reindexContactRadios();
         }
 
         function selectForReplace(docId) {

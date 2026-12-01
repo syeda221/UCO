@@ -10,7 +10,7 @@ class CollectionDetailScreen extends StatelessWidget {
   const CollectionDetailScreen({super.key, required this.collection});
 
   String _receiptText() {
-    final kg = ucoKgFromLiters(collection.volumeLiters).toStringAsFixed(1);
+    final kg = ucoKgFromLiters(collection.volumeLiters, collection.densityUsed).toStringAsFixed(1);
     final ffa = collection.fieldFfaPercent != null ? '${collection.fieldFfaPercent}%' : 'N/A';
     final shortRef = collection.clientEventUuid.length >= 8
         ? collection.clientEventUuid.substring(0, 8).toUpperCase()
@@ -19,12 +19,16 @@ class CollectionDetailScreen extends StatelessWidget {
       'UCO Trace — Collection Receipt',
       'Ref: #$shortRef${collection.serverEventId != null ? ' (Server #${collection.serverEventId})' : ''}',
       'Vendor: ${collection.vendorName}',
-      'Container QR: ${collection.containerQrCode}',
+      'Container QR: ${collection.containerQrCode} (${collection.handlingMode.toUpperCase()})',
       'Volume: ${collection.volumeLiters.toStringAsFixed(1)} L (~$kg kg)',
+      if (collection.weighbridgeKg != null)
+        'Weighbridge: ${collection.weighbridgeKg!.toStringAsFixed(1)} kg',
       'Field FFA: $ffa (${collection.fieldDeviceType.replaceAll('_', ' ')})',
       'Payment: ${collection.paymentAmount.toStringAsFixed(2)} (${collection.paymentMethod.toUpperCase()})',
       'GPS: ${collection.gpsLat.toStringAsFixed(5)}, ${collection.gpsLng.toStringAsFixed(5)}',
       'Time: ${collection.collectedAt}',
+      if (collection.confirmationUrl != null && collection.confirmationUrl!.isNotEmpty)
+        'Confirm / Report incorrect details: ${collection.confirmationUrl}',
     ].join('\n');
   }
 
@@ -111,9 +115,12 @@ class CollectionDetailScreen extends StatelessWidget {
 
           if (collection.serverEventId != null ||
               collection.gpsMismatchFlag ||
+              collection.gpsLowAccuracyFlag ||
               collection.containerMismatchFlag ||
               collection.containerOverloadFlag ||
               collection.inactiveContainerFlag ||
+              collection.inactiveVendorFlag ||
+              collection.weighbridgeMismatchFlag ||
               collection.volumeAboveExpectedFlag)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
@@ -122,10 +129,14 @@ class CollectionDetailScreen extends StatelessWidget {
                 children: [
                   if (collection.serverEventId != null)
                     _kv('Server Record', '#${collection.serverEventId}'),
+                  if (collection.confirmationStatus != null)
+                    _kv('Vendor Reply', collection.confirmationStatus!.toUpperCase()),
                   _kv(
                     'GPS Proximity',
-                    collection.gpsMismatchFlag ? 'Flagged (>200m from vendor)' : 'Verified within range',
+                    collection.gpsMismatchFlag ? 'Flagged (outside radius)' : 'Verified within range',
                   ),
+                  if (collection.gpsLowAccuracyFlag)
+                    _kv('GPS Accuracy', 'Flagged (low accuracy >100m)'),
                   _kv(
                     'Container Check',
                     collection.containerMismatchFlag ? 'Flagged (assigned elsewhere)' : 'Verified match',
@@ -134,6 +145,10 @@ class CollectionDetailScreen extends StatelessWidget {
                     _kv('Container Cap.', 'Flagged (volume exceeds container capacity)'),
                   if (collection.inactiveContainerFlag)
                     _kv('Container Status', 'Flagged (damaged / retired QR)'),
+                  if (collection.inactiveVendorFlag)
+                    _kv('Vendor Status', 'Flagged (vendor deactivated offline)'),
+                  if (collection.weighbridgeMismatchFlag)
+                    _kv('Weighbridge', 'Flagged (>5% variance vs liters)'),
                   if (collection.volumeAboveExpectedFlag)
                     _kv('Monthly Volume', 'Flagged (exceeds vendor expected volume)'),
                 ],
@@ -146,6 +161,7 @@ class CollectionDetailScreen extends StatelessWidget {
             children: [
               _kv('Vendor', '${collection.vendorName} (${collection.vendorTier})'),
               _kv('Container QR', '${collection.containerQrCode} • ${collection.containerTier}'),
+              _kv('Handling Mode', collection.handlingMode.toUpperCase()),
               _kv(
                 'Scan Method',
                 collection.scanMethod == 'manual_fallback'
@@ -162,8 +178,10 @@ class CollectionDetailScreen extends StatelessWidget {
             children: [
               _kv(
                 'Volume',
-                '${collection.volumeLiters.toStringAsFixed(1)} L (≈ ${ucoKgFromLiters(collection.volumeLiters).toStringAsFixed(1)} kg)',
+                '${collection.volumeLiters.toStringAsFixed(1)} L (≈ ${ucoKgFromLiters(collection.volumeLiters, collection.densityUsed).toStringAsFixed(1)} kg @ ${collection.densityUsed.toStringAsFixed(2)})',
               ),
+              if (collection.weighbridgeKg != null)
+                _kv('Weighbridge', '${collection.weighbridgeKg!.toStringAsFixed(1)} kg'),
               _kv('Device Used', collection.fieldDeviceType.replaceAll('_', ' ').toUpperCase()),
               _kv('Field FFA %', collection.fieldFfaPercent != null ? '${collection.fieldFfaPercent}%' : 'N/A'),
               _kv('Field MIU %', collection.fieldMiuPercent != null ? '${collection.fieldMiuPercent}%' : 'N/A'),

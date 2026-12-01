@@ -9,10 +9,12 @@ import 'package:uco_collector/services/sync_engine.dart';
 class _FakeApiClient extends ApiClient {
   int syncCalls = 0;
   int photoCalls = 0;
+  int tripSyncCalls = 0;
   bool failNextPhoto = false;
   bool throwUnauthorizedOnSync = false;
   bool returnVolumeAboveExpected = false;
   OfflineCollection? lastSyncedCollection;
+  LocalDailyTrip? lastSyncedTrip;
   final List<String> uploadedPhotoTypes = [];
 
   @override
@@ -29,12 +31,24 @@ class _FakeApiClient extends ApiClient {
         'client_event_uuid': collection.clientEventUuid,
         'synced_at': '2026-11-26T18:00:00Z',
         'gps_mismatch_flag': false,
+        'gps_low_accuracy_flag': collection.gpsLowAccuracyFlag,
         'container_mismatch_flag': false,
         'container_overload_flag': true,
         'inactive_container_flag': false,
+        'inactive_vendor_flag': false,
+        'weighbridge_mismatch_flag': (collection.weighbridgeKg ?? 0) > 0,
         'volume_above_expected_flag': returnVolumeAboveExpected,
+        'confirmation_status': 'pending',
+        'confirmation_url': 'https://test.binsultansweet.com/confirm/tok-101',
       },
     };
+  }
+
+  @override
+  Future<Map<String, dynamic>> syncDailyTrip(LocalDailyTrip trip) async {
+    tripSyncCalls++;
+    lastSyncedTrip = trip;
+    return {'status': 'synced'};
   }
 
   @override
@@ -355,5 +369,119 @@ void main() {
       'photos_count': 2,
     });
     expect(summary.toReadOnlyCollection().containerOverloadFlag, isTrue);
+  });
+
+  test('SQLite v5 persists custody_state, dynamic density, weighbridge kg, confirmation URL, and daily trips', () async {
+    expect(parseLocalizedDouble('25,75'), 25.75);
+    expect(ucoKgFromLiters(10.0, 0.95), closeTo(9.5, 0.001));
+
+    await db.saveMasterData(
+      serverTime: '2026-12-01T10:00:00Z',
+      densityKgPerLiter: 0.94,
+      gpsThresholdMeters: 300.0,
+      vendors: [
+        LocalVendor(
+          id: 5,
+          vendorCode: 'VND-EXP',
+          name: 'Expired MOU Diner',
+          tier: 'restaurant',
+          gpsLat: 5.6,
+          gpsLng: -0.18,
+          mouStatus: 'expired',
+          isccDeclarationStatus: 'active',
+          primaryPhone: '+233240009999',
+        ),
+      ],
+      containers: const [
+        LocalContainer(
+          id: 55,
+          qrCode: 'QP-20L-055',
+          qualiplastTier: '20L Jerrycan',
+          capacityLiters: 20,
+          assignedVendorId: 5,
+          status: 'active',
+          custodyState: 'at_vendor',
+        ),
+      ],
+    );
+
+    expect(await db.getConfiguredDensity(), 0.94);
+    expect(await db.getGpsThresholdMeters(), 300.0);
+
+    final vendors = await db.getVendors();
+    expect(vendors.first.isComplianceExpired, isTrue);
+    expect(vendors.first.primaryPhone, '+233240009999');
+
+    await db.markContainerCollectedLocally(55);
+    final updatedContainer = await db.findContainerByQr('QP-20L-055');
+    expect(updatedContainer?.custodyState, 'collected');
+
+    const uuid = '66666666-6666-4666-8666-666666666666';
+    final pickupFile = File('${tempDir.path}/pickup5.jpg')..writeAsBytesSync([7, 7, 7]);
+
+    await db.insertCollectionWithPhotos(
+      const OfflineCollection(
+        clientEventUuid: uuid,
+        collectorId: 12,
+        vendorId: 5,
+        vendorName: 'Expired MOU Diner',
+        vendorTier: 'restaurant',
+        containerId: 55,
+        containerQrCode: 'QP-20L-055',
+        containerTier: '20L Jerrycan',
+        scanMethod: 'qr_scan',
+        handlingMode: 'pour',
+        collectedAt: '2026-12-01T11:00:00Z',
+        gpsLat: 5.6,
+        gpsLng: -0.18,
+        gpsAccuracyMeters: 135.0,
+        volumeLiters: 18.0,
+        densityUsed: 0.94,
+        weighbridgeKg: 19.5,
+        fieldDeviceType: 'testo',
+        paymentAmount: 95.0,
+        paymentMethod: 'cash',
+        gpsLowAccuracyFlag: true,
+      ),
+      [
+        OfflinePhoto(
+          clientEventUuid: uuid,
+          photoType: 'pickup_evidence',
+          localFilePath: pickupFile.path,
+          sha256Hash: 'a' * 64,
+          capturedAt: '2026-12-01T11:00:00Z',
+        ),
+      ],
+    );
+
+    await db.upsertLocalTrip(
+      const LocalDailyTrip(
+        collectorId: 12,
+        tripDate: '2026-12-01',
+        totalDistanceKm: 24.5,
+        fuelTripCost: 75.0,
+        collectorPay: 40.0,
+      ),
+    );
+
+    final fakeApi = _FakeApiClient();
+    final engine = SyncEngine(db: db, api: fakeApi, collectorIdProvider: () async => 12);
+    final result = await engine.syncAllPending();
+
+    expect(result.syncedEvents, 1);
+    expect(fakeApi.tripSyncCalls, 1);
+    expect(fakeApi.lastSyncedTrip?.fuelTripCost, 75.0);
+
+    final synced = await db.getCollection(uuid);
+    expect(synced?.handlingMode, 'pour');
+    expect(synced?.densityUsed, 0.94);
+    expect(synced?.weighbridgeKg, 19.5);
+    expect(synced?.weighbridgeMismatchFlag, isTrue);
+    expect(synced?.gpsLowAccuracyFlag, isTrue);
+    expect(synced?.confirmationStatus, 'pending');
+    expect(synced?.confirmationUrl, 'https://test.binsultansweet.com/confirm/tok-101');
+
+    final syncedTrip = await db.getTripForDate('2026-12-01', collectorId: 12);
+    expect(syncedTrip?.syncStatus, 'synced');
   });
 }

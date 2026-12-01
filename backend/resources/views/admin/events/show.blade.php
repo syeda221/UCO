@@ -60,6 +60,20 @@
                         </h2>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        @if($event->confirmation?->status === 'disputed')
+                            <x-admin.badge tone="red" dot>Vendor Disputed</x-admin.badge>
+                        @elseif($event->confirmation?->status === 'confirmed')
+                            <x-admin.badge tone="volt" dot>Vendor Confirmed</x-admin.badge>
+                        @endif
+                        @if($event->weighbridge_mismatch_flag)
+                            <x-admin.badge tone="red" dot>Weighbridge Mismatch (&gt;5%)</x-admin.badge>
+                        @endif
+                        @if($event->gps_low_accuracy_flag)
+                            <x-admin.badge tone="amber" dot>Low GPS Accuracy (&gt;100m)</x-admin.badge>
+                        @endif
+                        @if($event->inactive_vendor_flag)
+                            <x-admin.badge tone="red" dot>Inactive Vendor Offline Pickup</x-admin.badge>
+                        @endif
                         @if($event->volume_above_expected_flag)
                             <x-admin.badge tone="amber" dot>Above Expected Monthly Volume</x-admin.badge>
                         @endif
@@ -89,8 +103,13 @@
                                 {{ number_format($event->volume_liters, 2) }} <span class="text-base font-bold">L</span>
                             </div>
                             <div class="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#141513] text-[#B6F500] text-[11px] font-bold">
-                                ~{{ number_format($event->computedKg(), 2) }} kg net
+                                ~{{ number_format($event->computedKg(), 2) }} kg ({{ number_format((float) ($event->density_used ?? \App\Models\CollectionEvent::UCO_DENSITY_KG_PER_LITER), 2) }} kg/L)
                             </div>
+                            @if($event->weighbridge_kg !== null)
+                                <div class="mt-1 text-[11px] font-bold {{ $event->weighbridge_mismatch_flag ? 'text-rose-800' : 'text-[#141513]/80' }}">
+                                    Weighbridge: {{ number_format($event->weighbridge_kg, 2) }} kg
+                                </div>
+                            @endif
                         </div>
                     </div>
 
@@ -171,8 +190,9 @@
                         </div>
                         <div class="min-w-0 flex-1 text-xs">
                             <div class="text-[#7A7D78] font-semibold">Container QR Asset</div>
-                            <div class="font-mono font-bold text-sm text-[#141513] mt-0.5">
-                                {{ $event->container?->qr_code ?? 'None' }}
+                            <div class="font-mono font-bold text-sm text-[#141513] mt-0.5 flex items-center gap-1.5">
+                                <span>{{ $event->container?->qr_code ?? 'None' }}</span>
+                                <span class="px-2 py-0.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-[10px] font-bold uppercase">{{ $event->handling_mode ?? 'swap' }}</span>
                             </div>
                             <div class="mt-1">
                                 @if($event->scan_method === 'manual_fallback')
@@ -220,18 +240,40 @@
                             </svg>
                         </div>
                         <div class="min-w-0 flex-1 text-xs">
-                            <div class="text-[#7A7D78] font-semibold">Trip Logistics &amp; Cost Inputs</div>
-                            <div class="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                                <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] font-bold text-[#141513]">
-                                    {{ $event->trip_distance_km !== null ? $event->trip_distance_km . ' km' : 'Dist: N/A' }}
-                                </span>
-                                <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] text-[#5D5F5B]">
-                                    Fuel: {{ $event->fuel_trip_cost !== null ? number_format($event->fuel_trip_cost, 2) : '0.00' }}
-                                </span>
-                                <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] text-[#5D5F5B]">
-                                    Col. Pay: {{ $event->collector_pay !== null ? number_format($event->collector_pay, 2) : '0.00' }}
-                                </span>
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="text-[#7A7D78] font-semibold">Trip Logistics &amp; Proportional Costs</div>
+                                @if($event->dailyTrip)
+                                    <a href="{{ route('admin.trips.index', ['collector_id' => $event->collector_id]) }}" class="text-[10px] font-bold underline text-[#141513]">View Trip</a>
+                                @endif
                             </div>
+                            @if(!empty($tripAllocation) && $tripAllocation['total_liters'] > 0 && ($event->dailyTrip->fuel_trip_cost > 0 || $event->dailyTrip->collector_pay > 0))
+                                <div class="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                                    <span class="px-2 py-0.5 rounded-md bg-[#B6F500]/40 font-bold text-[#141513]">
+                                        Share {{ number_format($tripAllocation['share_ratio'] * 100, 1) }}%
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] text-[#141513]">
+                                        Fuel: {{ number_format($tripAllocation['allocated_fuel'], 2) }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] text-[#141513]">
+                                        Pay: {{ number_format($tripAllocation['allocated_pay'], 2) }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] text-[#5D5F5B]">
+                                        {{ number_format($tripAllocation['allocated_distance_km'], 1) }} km
+                                    </span>
+                                </div>
+                            @else
+                                <div class="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                                    <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] font-bold text-[#141513]">
+                                        {{ $event->trip_distance_km !== null ? $event->trip_distance_km . ' km' : 'Dist: N/A' }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] text-[#5D5F5B]">
+                                        Fuel: {{ $event->fuel_trip_cost !== null ? number_format($event->fuel_trip_cost, 2) : '0.00' }}
+                                    </span>
+                                    <span class="px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] text-[#5D5F5B]">
+                                        Col. Pay: {{ $event->collector_pay !== null ? number_format($event->collector_pay, 2) : '0.00' }}
+                                    </span>
+                                </div>
+                            @endif
                             <div class="mt-1 text-[11px] text-[#7A7D78]">
                                 Receipt Channel: <span class="font-bold text-[#141513] uppercase">{{ $event->receipt_channel ?: 'Pending / Not logged' }}</span>
                             </div>
@@ -241,7 +283,7 @@
 
                 <!-- Featured Action Box: Vendor WhatsApp & Delivery Receipt -->
                 @php
-                    $primaryContact = $event->vendor?->contact_chain_json[0] ?? null;
+                    $primaryContact = $event->vendor?->primaryContact() ?? ($event->vendor?->contact_chain_json[0] ?? null);
                     $rawPhone = trim((string) ($primaryContact['phone'] ?? ''));
                     $intlDigits = null;
                     if (str_starts_with($rawPhone, '+')) {
@@ -249,70 +291,95 @@
                     } elseif (str_starts_with($rawPhone, '00')) {
                         $intlDigits = preg_replace('/\D+/', '', substr($rawPhone, 2));
                     }
-                    $waReceiptText = implode("\n", [
+                    $confirmUrl = $event->confirmation ? route('confirm.show', $event->confirmation->token) : null;
+                    $waLines = [
                         'UCO Trace — Collection Delivery Receipt',
                         'Event: #' . $event->id . ' (' . substr($event->client_event_uuid, 0, 8) . ')',
                         'Vendor: ' . ($event->vendor?->name ?? 'N/A') . ' (' . ($event->vendor?->vendor_code ?? '') . ')',
                         'Collector: ' . ($event->collector?->name ?? 'N/A'),
-                        'Container QR: ' . ($event->container?->qr_code ?? 'N/A'),
+                        'Container QR: ' . ($event->container?->qr_code ?? 'N/A') . ' (' . strtoupper($event->handling_mode ?? 'swap') . ')',
                         'Volume: ' . number_format($event->volume_liters, 1) . ' L (~' . number_format($event->computedKg(), 1) . ' kg)',
                         'Field FFA: ' . ($event->field_ffa_percent !== null ? $event->field_ffa_percent . '%' : 'N/A') . ' (' . str_replace('_', ' ', $event->field_device_type) . ')',
                         'Payment: ' . number_format($event->payment_amount, 2) . ' (' . strtoupper($event->payment_method) . ')',
                         'Date: ' . ($event->collected_at?->format('d M Y, H:i') ?? 'N/A'),
-                    ]);
+                    ];
+                    if ($confirmUrl) {
+                        $waLines[] = 'Confirm or report incorrect details: ' . $confirmUrl;
+                    }
+                    $waReceiptText = implode("\n", $waLines);
                     $waUrl = ($intlDigits && strlen($intlDigits) >= 8)
                         ? 'https://wa.me/' . $intlDigits . '?text=' . rawurlencode($waReceiptText)
                         : 'https://wa.me/?text=' . rawurlencode($waReceiptText);
                 @endphp
 
-                <div class="mt-6 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-[#F4FBE8] to-[#FFFFFF] border-2 border-[#D8F0B4] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div class="flex items-start gap-3">
-                        <div class="w-10 h-10 rounded-2xl bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
-                            <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
-                                <path d="M12.031 2C6.496 2 2 6.494 2 12.029c0 1.77.462 3.498 1.34 5.02L2 22l5.104-1.34a9.98 9.98 0 0 0 4.927 1.28h.004c5.534 0 10.029-4.495 10.029-10.031A9.97 9.97 0 0 0 12.031 2zm0 18.36a8.31 8.31 0 0 1-4.238-1.154l-.304-.18-3.149.827.84-3.07-.197-.315a8.29 8.29 0 0 1-1.272-4.439c0-4.597 3.742-8.338 8.32-8.338 2.222 0 4.31.866 5.88 2.436a8.27 8.27 0 0 1 2.435 5.885c0 4.598-3.742 8.34-8.316 8.34zm4.56-6.236c-.25-.125-1.478-.73-1.708-.813-.23-.083-.397-.125-.564.125-.167.25-.646.813-.792.98-.146.166-.292.187-.542.062a6.93 6.93 0 0 1-2.012-1.242 7.64 7.64 0 0 1-1.392-1.733c-.146-.25-.015-.385.11-.51.112-.112.25-.292.375-.438.125-.146.167-.25.25-.417.083-.167.042-.313-.02-.438-.063-.125-.564-1.36-.773-1.863-.203-.49-.41-.423-.564-.431l-.48-.008c-.166 0-.437.062-.666.312-.23.25-.875.855-.875 2.084 0 1.23.896 2.418 1.021 2.585.125.166 1.764 2.694 4.274 3.777.597.258 1.064.412 1.428.528.6.191 1.146.164 1.578.1.481-.072 1.478-.604 1.687-1.188.209-.584.209-1.084.146-1.188-.062-.104-.229-.167-.479-.292z"/>
-                            </svg>
+                <div class="mt-6 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-[#F4FBE8] to-[#FFFFFF] border-2 border-[#D8F0B4] shadow-sm space-y-3">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex items-start gap-3">
+                            <div class="w-10 h-10 rounded-2xl bg-[#25D366] text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                                <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
+                                    <path d="M12.031 2C6.496 2 2 6.494 2 12.029c0 1.77.462 3.498 1.34 5.02L2 22l5.104-1.34a9.98 9.98 0 0 0 4.927 1.28h.004c5.534 0 10.029-4.495 10.029-10.031A9.97 9.97 0 0 0 12.031 2zm0 18.36a8.31 8.31 0 0 1-4.238-1.154l-.304-.18-3.149.827.84-3.07-.197-.315a8.29 8.29 0 0 1-1.272-4.439c0-4.597 3.742-8.338 8.32-8.338 2.222 0 4.31.866 5.88 2.436a8.27 8.27 0 0 1 2.435 5.885c0 4.598-3.742 8.34-8.316 8.34zm4.56-6.236c-.25-.125-1.478-.73-1.708-.813-.23-.083-.397-.125-.564.125-.167.25-.646.813-.792.98-.146.166-.292.187-.542.062a6.93 6.93 0 0 1-2.012-1.242 7.64 7.64 0 0 1-1.392-1.733c-.146-.25-.015-.385.11-.51.112-.112.25-.292.375-.438.125-.146.167-.25.25-.417.083-.167.042-.313-.02-.438-.063-.125-.564-1.36-.773-1.863-.203-.49-.41-.423-.564-.431l-.48-.008c-.166 0-.437.062-.666.312-.23.25-.875.855-.875 2.084 0 1.23.896 2.418 1.021 2.585.125.166 1.764 2.694 4.274 3.777.597.258 1.064.412 1.428.528.6.191 1.146.164 1.578.1.481-.072 1.478-.604 1.687-1.188.209-.584.209-1.084.146-1.188-.062-.104-.229-.167-.479-.292z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="font-display font-bold text-sm text-[#141513]">
+                                    Vendor Confirmation Receipt &amp; Signed Verification Link
+                                </div>
+                                <div class="text-xs text-[#5D5F5B] mt-0.5">
+                                    @if($rawPhone)
+                                        Primary Contact: <span class="font-bold text-[#141513]">{{ $primaryContact['name'] ?? 'Vendor' }}</span>
+                                        <span class="font-mono font-semibold text-[#2D5A07]">({{ $rawPhone }})</span>
+                                    @else
+                                        <span class="text-[#7A7D78]">Opens WhatsApp Web/App with pre-filled pickup details + vendor confirmation URL.</span>
+                                    @endif
+                                    @if(isset($receiptLogs) && $receiptLogs->isNotEmpty())
+                                        <div class="text-[11px] font-semibold text-[#2D5A07] mt-1" id="receipt-audit-status">
+                                            Last Dispatched: {{ $receiptLogs->first()->created_at?->format('d M Y, H:i') }} ({{ $receiptLogs->first()->actor?->name ?? 'Admin' }})
+                                        </div>
+                                    @else
+                                        <div class="text-[11px] font-semibold text-[#2D5A07] mt-1 hidden" id="receipt-audit-status"></div>
+                                    @endif
+                                </div>
+                            </div>
                         </div>
-                        <div>
-                            <div class="font-display font-bold text-sm text-[#141513]">
-                                Vendor Confirmation Receipt (Free WhatsApp / 1-Click Copy)
-                            </div>
-                            <div class="text-xs text-[#5D5F5B] mt-0.5">
-                                @if($rawPhone)
-                                    Primary Contact: <span class="font-bold text-[#141513]">{{ $primaryContact['name'] ?? 'Vendor' }}</span>
-                                    <span class="font-mono font-semibold text-[#2D5A07]">({{ $rawPhone }})</span>
-                                @else
-                                    <span class="text-[#7A7D78]">Opens WhatsApp Web/App with pre-filled pickup details (100% Free wa.me protocol).</span>
-                                @endif
-                                @if(isset($receiptLogs) && $receiptLogs->isNotEmpty())
-                                    <div class="text-[11px] font-semibold text-[#2D5A07] mt-1" id="receipt-audit-status">
-                                        Last Dispatched: {{ $receiptLogs->first()->created_at?->format('d M Y, H:i') }} ({{ $receiptLogs->first()->actor?->name ?? 'Admin' }})
-                                    </div>
-                                @else
-                                    <div class="text-[11px] font-semibold text-[#2D5A07] mt-1 hidden" id="receipt-audit-status"></div>
-                                @endif
-                            </div>
+                        <div class="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0">
+                            <a href="{{ $waUrl }}" target="_blank" rel="noopener"
+                               onclick="logReceiptDispatch('whatsapp')"
+                               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition shadow-sm">
+                                <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                    <path d="M12.031 2C6.496 2 2 6.494 2 12.029c0 1.77.462 3.498 1.34 5.02L2 22l5.104-1.34a9.98 9.98 0 0 0 4.927 1.28h.004c5.534 0 10.029-4.495 10.029-10.031A9.97 9.97 0 0 0 12.031 2zm0 18.36a8.31 8.31 0 0 1-4.238-1.154l-.304-.18-3.149.827.84-3.07-.197-.315a8.29 8.29 0 0 1-1.272-4.439c0-4.597 3.742-8.338 8.32-8.338 2.222 0 4.31.866 5.88 2.436a8.27 8.27 0 0 1 2.435 5.885c0 4.598-3.742 8.34-8.316 8.34zm4.56-6.236c-.25-.125-1.478-.73-1.708-.813-.23-.083-.397-.125-.564.125-.167.25-.646.813-.792.98-.146.166-.292.187-.542.062a6.93 6.93 0 0 1-2.012-1.242 7.64 7.64 0 0 1-1.392-1.733c-.146-.25-.015-.385.11-.51.112-.112.25-.292.375-.438.125-.146.167-.25.25-.417.083-.167.042-.313-.02-.438-.063-.125-.564-1.36-.773-1.863-.203-.49-.41-.423-.564-.431l-.48-.008c-.166 0-.437.062-.666.312-.23.25-.875.855-.875 2.084 0 1.23.896 2.418 1.021 2.585.125.166 1.764 2.694 4.274 3.777.597.258 1.064.412 1.428.528.6.191 1.146.164 1.578.1.481-.072 1.478-.604 1.687-1.188.209-.584.209-1.084.146-1.188-.062-.104-.229-.167-.479-.292z"/>
+                                </svg>
+                                <span>Send via WhatsApp (Free)</span>
+                            </a>
+                            <button type="button"
+                                    onclick="copyVendorReceipt(this)"
+                                    data-receipt="{{ $waReceiptText }}"
+                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#272A25] transition shadow-sm">
+                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                                </svg>
+                                <span>Copy Receipt</span>
+                            </button>
                         </div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0">
-                        <a href="{{ $waUrl }}" target="_blank" rel="noopener"
-                           onclick="logReceiptDispatch('whatsapp')"
-                           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition shadow-sm">
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
-                                <path d="M12.031 2C6.496 2 2 6.494 2 12.029c0 1.77.462 3.498 1.34 5.02L2 22l5.104-1.34a9.98 9.98 0 0 0 4.927 1.28h.004c5.534 0 10.029-4.495 10.029-10.031A9.97 9.97 0 0 0 12.031 2zm0 18.36a8.31 8.31 0 0 1-4.238-1.154l-.304-.18-3.149.827.84-3.07-.197-.315a8.29 8.29 0 0 1-1.272-4.439c0-4.597 3.742-8.338 8.32-8.338 2.222 0 4.31.866 5.88 2.436a8.27 8.27 0 0 1 2.435 5.885c0 4.598-3.742 8.34-8.316 8.34zm4.56-6.236c-.25-.125-1.478-.73-1.708-.813-.23-.083-.397-.125-.564.125-.167.25-.646.813-.792.98-.146.166-.292.187-.542.062a6.93 6.93 0 0 1-2.012-1.242 7.64 7.64 0 0 1-1.392-1.733c-.146-.25-.015-.385.11-.51.112-.112.25-.292.375-.438.125-.146.167-.25.25-.417.083-.167.042-.313-.02-.438-.063-.125-.564-1.36-.773-1.863-.203-.49-.41-.423-.564-.431l-.48-.008c-.166 0-.437.062-.666.312-.23.25-.875.855-.875 2.084 0 1.23.896 2.418 1.021 2.585.125.166 1.764 2.694 4.274 3.777.597.258 1.064.412 1.428.528.6.191 1.146.164 1.578.1.481-.072 1.478-.604 1.687-1.188.209-.584.209-1.084.146-1.188-.062-.104-.229-.167-.479-.292z"/>
-                            </svg>
-                            <span>Send via WhatsApp (Free)</span>
-                        </a>
-                        <button type="button"
-                                onclick="copyVendorReceipt(this)"
-                                data-receipt="{{ $waReceiptText }}"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#272A25] transition shadow-sm">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                            </svg>
-                            <span>Copy Receipt</span>
-                        </button>
-                    </div>
+
+                    @if($event->confirmation)
+                        <div class="pt-3 border-t border-[#D8F0B4]/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div>
+                                <span class="font-bold text-[#141513]">Vendor Portal Reply:</span>
+                                @if($event->confirmation->status === 'confirmed')
+                                    <span class="font-bold text-[#2D5A07]">Confirmed on {{ $event->confirmation->responded_at?->format('d M Y, H:i') }}</span>
+                                @elseif($event->confirmation->status === 'disputed')
+                                    <span class="font-bold text-rose-700">Disputed: {{ $event->confirmation->dispute_reason }}</span>
+                                @else
+                                    <span class="text-[#5D5F5B]">Pending (expires {{ $event->confirmation->expires_at?->format('d M Y') }})</span>
+                                @endif
+                            </div>
+                            <a href="{{ $confirmUrl }}" target="_blank" rel="noopener" class="font-mono text-[11px] font-bold underline text-[#141513]">
+                                Open Confirm Link &rarr;
+                            </a>
+                        </div>
+                    @endif
                 </div>
             </x-admin.panel>
 
@@ -329,7 +396,7 @@
                         </div>
                         <div>
                             <h3 class="font-display font-bold text-base text-white">GPS Verification</h3>
-                            <div class="text-[11px] text-[#A3A6A0]">200m Maximum Radius Threshold</div>
+                            <div class="text-[11px] text-[#A3A6A0]">{{ (int) \App\Models\AppSetting::gpsThresholdMeters() }}m Maximum Radius Threshold</div>
                         </div>
                     </div>
                     @if($event->gps_mismatch_flag)

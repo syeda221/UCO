@@ -3,6 +3,16 @@
 @section('title', 'Collection Events')
 @section('heading', 'Collection Events')
 
+@section('header_actions')
+    <a href="{{ route('admin.events.export', request()->only(['search', 'vendor_id', 'collector_id', 'device', 'flag', 'date_from', 'date_to', 'sort', 'dir'])) }}"
+       class="px-4 py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold flex items-center gap-2 hover:opacity-90 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>Export CSV</span>
+    </a>
+@endsection
+
 @section('content')
     <!-- Stitch KPI Strip -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
@@ -87,8 +97,14 @@
             </select>
 
             <select name="flag" class="w-full px-3 py-2 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
-                <option value="">All Flags</option>
-                <option value="gps_mismatch" @selected(request('flag') === 'gps_mismatch')>GPS Mismatch (200m+)</option>
+                <option value="">All Flags &amp; Confirmations</option>
+                <option value="disputed" @selected(request('flag') === 'disputed')>Vendor Disputed</option>
+                <option value="confirmed" @selected(request('flag') === 'confirmed')>Vendor Confirmed</option>
+                <option value="pending_confirm" @selected(request('flag') === 'pending_confirm')>Awaiting Vendor Reply</option>
+                <option value="gps_mismatch" @selected(request('flag') === 'gps_mismatch')>GPS Mismatch</option>
+                <option value="gps_low_accuracy" @selected(request('flag') === 'gps_low_accuracy')>Low GPS Accuracy (&gt;100m)</option>
+                <option value="weighbridge_mismatch" @selected(request('flag') === 'weighbridge_mismatch')>Weighbridge Mismatch (&gt;5%)</option>
+                <option value="inactive_vendor" @selected(request('flag') === 'inactive_vendor')>Inactive Vendor (Offline)</option>
                 <option value="above_expected" @selected(request('flag') === 'above_expected')>Above Expected Volume</option>
                 <option value="manual_fallback" @selected(request('flag') === 'manual_fallback')>Manual QR Fallback</option>
                 <option value="container_mismatch" @selected(request('flag') === 'container_mismatch')>Container Mismatch</option>
@@ -96,6 +112,10 @@
                 <option value="inactive_container" @selected(request('flag') === 'inactive_container')>Damaged / Retired QR</option>
                 <option value="mock_gps" @selected(request('flag') === 'mock_gps')>Mock GPS Detected</option>
             </select>
+            @if(request('sort'))
+                <input type="hidden" name="sort" value="{{ request('sort') }}">
+                <input type="hidden" name="dir" value="{{ request('dir', 'desc') }}">
+            @endif
 
             <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70">
                 <span class="text-[11px] font-semibold text-[#7A7D78] shrink-0">From</span>
@@ -120,15 +140,33 @@
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-[11px] uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
+                        @php
+                            $currentSort = request('sort', 'collected_at');
+                            $currentDir = strtolower((string) request('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+                            $nextTimeDir = ($currentSort === 'collected_at' && $currentDir === 'desc') ? 'asc' : 'desc';
+                            $nextVolDir = ($currentSort === 'volume_liters' && $currentDir === 'desc') ? 'asc' : 'desc';
+                        @endphp
                         <tr>
-                            <th class="py-3 px-3 rounded-l-xl whitespace-nowrap">Event &amp; Time</th>
+                            <th class="py-3 px-3 rounded-l-xl whitespace-nowrap">
+                                <a href="{{ route('admin.events.index', array_merge(request()->query(), ['sort' => 'collected_at', 'dir' => $nextTimeDir])) }}"
+                                   class="inline-flex items-center gap-1 hover:text-[#141513]">
+                                    <span>Event &amp; Time</span>
+                                    <span>{{ $currentSort === 'collected_at' ? ($currentDir === 'asc' ? '▲' : '▼') : '↕' }}</span>
+                                </a>
+                            </th>
                             <th class="py-3 px-3 whitespace-nowrap">Vendor</th>
                             <th class="py-3 px-3 whitespace-nowrap">Collector</th>
                             <th class="py-3 px-3 whitespace-nowrap">Container QR</th>
-                            <th class="py-3 px-3 whitespace-nowrap">Volume</th>
+                            <th class="py-3 px-3 whitespace-nowrap">
+                                <a href="{{ route('admin.events.index', array_merge(request()->query(), ['sort' => 'volume_liters', 'dir' => $nextVolDir])) }}"
+                                   class="inline-flex items-center gap-1 hover:text-[#141513]">
+                                    <span>Volume</span>
+                                    <span>{{ $currentSort === 'volume_liters' ? ($currentDir === 'asc' ? '▲' : '▼') : '↕' }}</span>
+                                </a>
+                            </th>
                             <th class="py-3 px-3 whitespace-nowrap">FFA / Device</th>
                             <th class="py-3 px-3 whitespace-nowrap">Payment</th>
-                            <th class="py-3 px-3 whitespace-nowrap">Flags &amp; Receipt</th>
+                            <th class="py-3 px-3 whitespace-nowrap">Flags &amp; Confirm</th>
                             <th class="py-3 px-3 rounded-r-xl text-right whitespace-nowrap">Inspect</th>
                         </tr>
                     </thead>
@@ -186,6 +224,15 @@
                                         @if($evt->gps_mismatch_flag)
                                             <x-admin.badge tone="amber">GPS {{ number_format($evt->gps_distance_meters ?? 0, 0) }}m</x-admin.badge>
                                         @endif
+                                        @if($evt->gps_low_accuracy_flag)
+                                            <x-admin.badge tone="amber">Low GPS Acc.</x-admin.badge>
+                                        @endif
+                                        @if($evt->weighbridge_mismatch_flag)
+                                            <x-admin.badge tone="red">Weighbridge &gt;5%</x-admin.badge>
+                                        @endif
+                                        @if($evt->inactive_vendor_flag)
+                                            <x-admin.badge tone="red">Inactive Vendor</x-admin.badge>
+                                        @endif
                                         @if($evt->volume_above_expected_flag)
                                             <x-admin.badge tone="amber">Over Expected</x-admin.badge>
                                         @endif
@@ -204,8 +251,18 @@
                                         @if($evt->gps_is_mocked)
                                             <x-admin.badge tone="red">Mock GPS</x-admin.badge>
                                         @endif
-                                        @if(!$evt->supersededBy && !$evt->gps_mismatch_flag && !$evt->volume_above_expected_flag && !$evt->container_mismatch_flag && !$evt->container_overload_flag && !$evt->inactive_container_flag && !$evt->gps_is_mocked && $evt->scan_method === 'qr_scan')
+                                        @if($evt->confirmation?->status === 'disputed')
+                                            <x-admin.badge tone="red" :dot="true">Vendor Disputed</x-admin.badge>
+                                        @elseif($evt->confirmation?->status === 'confirmed')
+                                            <x-admin.badge tone="volt-soft" :dot="true">Vendor Confirmed</x-admin.badge>
+                                        @elseif($evt->confirmation?->status === 'pending')
+                                            <x-admin.badge tone="neutral">Awaiting Reply</x-admin.badge>
+                                        @endif
+                                        @if(!$evt->supersededBy && !$evt->gps_mismatch_flag && !$evt->gps_low_accuracy_flag && !$evt->weighbridge_mismatch_flag && !$evt->inactive_vendor_flag && !$evt->volume_above_expected_flag && !$evt->container_mismatch_flag && !$evt->container_overload_flag && !$evt->inactive_container_flag && !$evt->gps_is_mocked && $evt->scan_method === 'qr_scan' && $evt->confirmation?->status !== 'disputed')
                                             <x-admin.badge tone="volt" :dot="true">Verified</x-admin.badge>
+                                        @endif
+                                        @if($evt->handling_mode)
+                                            <x-admin.badge tone="neutral" class="uppercase">{{ $evt->handling_mode }}</x-admin.badge>
                                         @endif
                                         @if($evt->receipt_channel && $evt->receipt_channel !== 'none')
                                             <x-admin.badge tone="neutral" class="uppercase">{{ $evt->receipt_channel }}</x-admin.badge>

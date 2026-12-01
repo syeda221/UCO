@@ -2,12 +2,18 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\Vendor;
 
 class GpsService
 {
     public const MISMATCH_THRESHOLD_METERS = 200.0;
     private const EARTH_RADIUS_METERS = 6371000.0;
+
+    public function thresholdMeters(): float
+    {
+        return AppSetting::gpsThresholdMeters();
+    }
 
     public function haversineDistanceMeters(float $lat1, float $lng1, float $lat2, float $lng2): float
     {
@@ -23,7 +29,7 @@ class GpsService
     }
 
     /**
-     * @return array{distance_meters: float, is_mismatch: bool}
+     * @return array{distance_meters: float, is_mismatch: bool, threshold_meters: float}
      */
     public function evaluateVendorProximity(Vendor $vendor, float $pickupLat, float $pickupLng): array
     {
@@ -33,10 +39,12 @@ class GpsService
             $pickupLat,
             $pickupLng
         );
+        $threshold = $this->thresholdMeters();
 
         return [
             'distance_meters' => $distance,
-            'is_mismatch' => $distance > self::MISMATCH_THRESHOLD_METERS,
+            'is_mismatch' => $distance > $threshold,
+            'threshold_meters' => $threshold,
         ];
     }
 }

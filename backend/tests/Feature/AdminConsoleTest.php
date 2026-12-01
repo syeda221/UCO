@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppSetting;
 use App\Models\AuditLog;
 use App\Models\CollectionEvent;
 use App\Models\Container;
 use App\Models\ContainerAssignment;
+use App\Models\DailyTrip;
 use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
@@ -561,5 +563,157 @@ class AdminConsoleTest extends TestCase
             ->get(route('admin.audit-logs.index', ['action' => 'collection_corrected']))
             ->assertStatus(200)
             ->assertSee('COLLECTION CORRECTED');
+    }
+
+    public function test_admin_settings_rate_limit_batch_1000_custody_lifecycle_trips_csv_export_and_audit_diffs(): void
+    {
+        $admin = $this->createAdmin();
+
+        // Admin Settings update with comma decimal & diff audit log
+        $this->actingAs($admin)->put(route('admin.settings.update'), [
+            'uco_density_kg_per_liter' => '0,93',
+            'gps_mismatch_threshold_meters' => 300,
+        ])->assertRedirect(route('admin.settings.index'));
+
+        $this->assertEquals(0.93, AppSetting::ucoDensity());
+        $this->assertEquals(300.0, AppSetting::gpsThresholdMeters());
+        $settingsAudit = AuditLog::where('action', 'settings_updated')->firstOrFail();
+        $this->assertArrayHasKey('changes', $settingsAudit->metadata_json);
+
+        // Vendor phone regex + primary contact + duplicate name & outside-Ghana non-blocking warnings + audit diff
+        $this->actingAs($admin)->post(route('admin.vendors.store'), [
+            'vendor_code' => 'VND-700',
+            'name' => 'Accra Kitchen Alpha',
+            'tier' => 'restaurant',
+            'gps_lat' => 5.6037,
+            'gps_lng' => -0.1870,
+            'mou_status' => 'mou_active',
+            'contact_names' => ['Primary Lead'],
+            'contact_phones' => ['123'],
+        ])->assertSessionHasErrors('contact_phones.*');
+
+        $this->actingAs($admin)->post(route('admin.vendors.store'), [
+            'vendor_code' => 'VND-701',
+            'name' => 'Outside Ghana Diner',
+            'tier' => 'restaurant',
+            'gps_lat' => 51.5074,
+            'gps_lng' => -0.1278,
+            'mou_status' => 'mou_active',
+            'primary_contact_index' => '1',
+            'contact_names' => ['Backup Chef', 'Owner Lead'],
+            'contact_phones' => ['+233240111222', '+233240333444'],
+        ])
+            ->assertRedirect(route('admin.vendors.index'))
+            ->assertSessionHas('warning');
+
+        $vendor = Vendor::where('vendor_code', 'VND-701')->firstOrFail();
+        $this->assertEquals('+233240333444', $vendor->primaryContact()['phone']);
+
+        $this->actingAs($admin)->put(route('admin.vendors.update', $vendor), [
+            'vendor_code' => 'VND-701',
+            'name' => 'Outside Ghana Diner',
+            'tier' => 'hotel',
+            'gps_lat' => 5.6037,
+            'gps_lng' => -0.1870,
+            'mou_status' => 'mou_active',
+            'contact_names' => ['Owner Lead'],
+            'contact_phones' => ['+233240333444'],
+        ])->assertRedirect(route('admin.vendors.index'));
+
+        $vendorAudit = AuditLog::where('action', 'vendor_updated')->where('entity_id', $vendor->id)->firstOrFail();
+        $this->assertEquals('restaurant', $vendorAudit->metadata_json['changes']['tier']['old']);
+        $this->assertEquals('hotel', $vendorAudit->metadata_json['changes']['tier']['new']);
+
+        // Batch 1,000 containers + collected transfer block + depot check-in / return lifecycle
+        $this->actingAs($admin)->post(route('admin.containers.batch'), [
+            'prefix' => 'BULK-20L',
+            'qualiplast_tier' => '20L Jerrycan',
+            'capacity_liters' => 20,
+            'quantity' => 1000,
+            'assigned_vendor_id' => $vendor->id,
+        ])->assertRedirect(route('admin.containers.index'));
+        $this->assertEquals(1000, Container::where('qr_code', 'like', 'BULK-20L-%')->count());
+
+        $sampleContainer = Container::where('qr_code', 'BULK-20L-001')->firstOrFail();
+        $sampleContainer->update(['custody_state' => 'collected']);
+
+        $this->actingAs($admin)->put(route('admin.containers.update', $sampleContainer), [
+            'qualiplast_tier' => '20L Jerrycan',
+            'capacity_liters' => 20,
+            'assigned_vendor_id' => '',
+            'status' => 'active',
+        ])->assertSessionHasErrors('assigned_vendor_id');
+
+        $this->actingAs($admin)->post(route('admin.containers.mark-at-depot', $sampleContainer))->assertRedirect();
+        $this->assertEquals('at_depot', $sampleContainer->fresh()->custody_state);
+
+        $this->actingAs($admin)->post(route('admin.containers.return-to-vendor', $sampleContainer))->assertRedirect();
+        $this->assertEquals('at_vendor', $sampleContainer->fresh()->custody_state);
+
+        // Daily Trips page & CSV Export + sorting
+        $collector = User::create([
+            'name' => 'Trip Tester',
+            'email' => 'trip@ucotrace.gh',
+            'phone' => '+233245556667',
+            'password' => Hash::make('Secret123!'),
+            'role' => User::ROLE_COLLECTOR,
+            'is_active' => true,
+        ]);
+        $trip = DailyTrip::create([
+            'collector_id' => $collector->id,
+            'trip_date' => now()->toDateString(),
+            'total_distance_km' => 12.0,
+            'fuel_trip_cost' => 45.0,
+            'collector_pay' => 30.0,
+        ]);
+
+        $this->actingAs($admin)->get(route('admin.trips.index'))->assertStatus(200)->assertSee('Trip Tester');
+        $this->actingAs($admin)->put(route('admin.trips.update', $trip), [
+            'total_distance_km' => 18.5,
+            'fuel_trip_cost' => 60.0,
+            'collector_pay' => 35.0,
+        ])->assertRedirect();
+        $this->assertEquals(18.5, (float) $trip->fresh()->total_distance_km);
+
+        CollectionEvent::create([
+            'client_event_uuid' => (string) Str::uuid(),
+            'vendor_id' => $vendor->id,
+            'collector_id' => $collector->id,
+            'daily_trip_id' => $trip->id,
+            'container_id' => $sampleContainer->id,
+            'scan_method' => 'qr_scan',
+            'handling_mode' => 'swap',
+            'collected_at' => now(),
+            'synced_at' => now(),
+            'gps_lat' => 5.6037,
+            'gps_lng' => -0.1870,
+            'volume_liters' => 16.0,
+            'density_used' => 0.93,
+            'volume_kg' => 14.88,
+            'field_device_type' => 'testo',
+            'payment_amount' => 90.0,
+            'payment_method' => 'cash',
+            'created_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.events.index', ['sort' => 'volume_liters', 'dir' => 'asc']))
+            ->assertStatus(200)
+            ->assertSee('Export CSV');
+
+        $csvRes = $this->actingAs($admin)->get(route('admin.events.export'));
+        $csvRes->assertStatus(200);
+        $this->assertStringContainsString('text/csv', (string) $csvRes->headers->get('content-type'));
+        $this->assertStringContainsString('BULK-20L-001', $csvRes->streamedContent());
+
+        // Admin login rate limit after 5 bad attempts
+        auth()->logout();
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['email' => 'admin@ucotrace.gh', 'password' => 'WrongPass'])
+                ->assertSessionHasErrors('email');
+        }
+        $this->post('/login', ['email' => 'admin@ucotrace.gh', 'password' => 'WrongPass'])
+            ->assertSessionHasErrors('email');
+        $this->assertTrue(AuditLog::where('action', 'admin_login_throttled')->exists());
     }
 }

@@ -31,6 +31,7 @@ class NewCollectionScreen extends StatefulWidget {
 class _NewCollectionScreenState extends State<NewCollectionScreen> {
   final _formKey = GlobalKey<FormState>();
   final _volumeCtrl = TextEditingController();
+  final _weighbridgeKgCtrl = TextEditingController();
   final _ffaCtrl = TextEditingController();
   final _miuCtrl = TextEditingController();
   final _paymentAmountCtrl = TextEditingController(text: '0');
@@ -46,7 +47,9 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   LocalContainer? _selectedContainer;
   int? _collectorId;
   String? _collectorArea;
+  double _density = 0.92;
   String _scanMethod = 'qr_scan';
+  String _handlingMode = 'swap';
   String? _fallbackReason;
 
   bool _volumeInKg = false;
@@ -62,6 +65,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   CapturedPhoto? _ffaPhoto;
   CapturedPhoto? _weighbridgePhoto;
   bool _saving = false;
+  bool _submitting = false;
 
   @override
   void initState() {
@@ -80,10 +84,12 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   Future<void> _loadCollectorArea() async {
     final area = await AppConfig.getCollectorArea();
     final id = await AppConfig.getCollectorId();
+    final density = await LocalDatabase.instance.getConfiguredDensity();
     if (mounted) {
       setState(() {
         _collectorArea = area;
         _collectorId = id;
+        _density = density;
       });
     }
   }
@@ -102,6 +108,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   @override
   void dispose() {
     _volumeCtrl.dispose();
+    _weighbridgeKgCtrl.dispose();
     _ffaCtrl.dispose();
     _miuCtrl.dispose();
     _paymentAmountCtrl.dispose();
@@ -113,21 +120,22 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   }
 
   double? _parsedLiters() {
-    final raw = double.tryParse(_volumeCtrl.text.trim());
+    final raw = parseLocalizedDouble(_volumeCtrl.text);
     if (raw == null || raw <= 0) return null;
-    return _volumeInKg ? ucoLitersFromKg(raw) : raw;
+    return _volumeInKg ? ucoLitersFromKg(raw, _density) : raw;
   }
 
   String _conversionPreview() {
-    final raw = double.tryParse(_volumeCtrl.text.trim());
+    final dLabel = _density.toStringAsFixed(2);
+    final raw = parseLocalizedDouble(_volumeCtrl.text);
     if (raw == null || raw <= 0) {
       return _volumeInKg
-          ? 'Density factor 0.92 kg/L (auto-converts to Liters)'
-          : 'Density factor 0.92 kg/L (auto-converts to kg)';
+          ? 'Density factor $dLabel kg/L (auto-converts to Liters)'
+          : 'Density factor $dLabel kg/L (auto-converts to kg)';
     }
     return _volumeInKg
-        ? '≈ ${ucoLitersFromKg(raw).toStringAsFixed(1)} Liters (stored & synced at 0.92 kg/L)'
-        : '≈ ${ucoKgFromLiters(raw).toStringAsFixed(1)} kg net weight (at 0.92 kg/L)';
+        ? '≈ ${ucoLitersFromKg(raw, _density).toStringAsFixed(1)} Liters (stored & synced at $dLabel kg/L)'
+        : '≈ ${ucoKgFromLiters(raw, _density).toStringAsFixed(1)} kg net weight (at $dLabel kg/L)';
   }
 
   Future<void> _captureGps() async {
@@ -377,129 +385,162 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   }
 
   Future<void> _saveCollection() async {
-    if (_selectedVendor == null) {
-      _showMsg('Please select a vendor from the list.');
-      return;
-    }
-    if (_selectedContainer == null) {
-      _showMsg('Please scan a container QR (or use manual fallback).');
-      return;
-    }
-    if (_gpsPosition == null || _gpsPosition!.isMocked) {
-      _showMsg(_gpsError ?? 'Waiting for valid GPS lock.');
-      return;
-    }
-    if (_pickupPhoto == null && _ffaPhoto == null && _weighbridgePhoto == null) {
-      _showMsg('At least 1 live camera photo is required.');
-      return;
-    }
-    if (!_formKey.currentState!.validate()) return;
-
-    final liters = _parsedLiters();
-    if (liters == null || liters <= 0) {
-      _showMsg('Enter a valid volume greater than 0.');
-      return;
-    }
-
-    // Prompt if FFA% is entered without capturing an FFA meter/kit reading photo.
-    if (_ffaCtrl.text.trim().isNotEmpty && _ffaPhoto == null) {
-      final proceed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('FFA Meter Photo Recommended'),
-          content: const Text(
-            'You entered a Field FFA % reading without taking a photo of the FFA kit/meter. Auditors prefer meter photo evidence — capture it now or save anyway?',
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Capture FFA Photo')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save Anyway')),
-          ],
-        ),
-      );
-      if (proceed != true) {
-        if (mounted) await _capturePhoto('ffa_reading');
+    if (_saving || _submitting) return;
+    _submitting = true;
+    try {
+      if (_selectedVendor == null) {
+        _showMsg('Please select a vendor from the list.');
         return;
       }
-    }
+      if (_selectedContainer == null) {
+        _showMsg('Please scan a container QR (or use manual fallback).');
+        return;
+      }
+      if (_handlingMode == 'swap' && _selectedContainer!.custodyState == 'collected') {
+        _showMsg(
+          'Container ${_selectedContainer!.qrCode} is already Collected (In Transit). Use Pour mode or scan an active container at vendor.',
+        );
+        return;
+      }
+      if (_gpsPosition == null || _gpsPosition!.isMocked) {
+        _showMsg(_gpsError ?? 'Waiting for valid GPS lock.');
+        return;
+      }
+      if (_pickupPhoto == null && _ffaPhoto == null && _weighbridgePhoto == null) {
+        _showMsg('At least 1 live camera photo is required.');
+        return;
+      }
+      if (!_formKey.currentState!.validate()) return;
 
-    setState(() => _saving = true);
-
-    try {
-      final collectorId = _collectorId ?? await AppConfig.getCollectorId();
-      final containerOverloadFlag = _selectedContainer!.capacityLiters > 0 &&
-          liters > (_selectedContainer!.capacityLiters * 1.1);
-      final nowIso = DateTime.now().toUtc().toIso8601String();
-      final photos = <OfflinePhoto>[
-        if (_pickupPhoto != null)
-          OfflinePhoto(
-            clientEventUuid: _clientEventUuid,
-            photoType: 'pickup_evidence',
-            localFilePath: _pickupPhoto!.localPath,
-            sha256Hash: _pickupPhoto!.sha256Hash,
-            capturedAt: _pickupPhoto!.capturedAtIso,
-          ),
-        if (_ffaPhoto != null)
-          OfflinePhoto(
-            clientEventUuid: _clientEventUuid,
-            photoType: 'ffa_reading',
-            localFilePath: _ffaPhoto!.localPath,
-            sha256Hash: _ffaPhoto!.sha256Hash,
-            capturedAt: _ffaPhoto!.capturedAtIso,
-          ),
-        if (_weighbridgePhoto != null)
-          OfflinePhoto(
-            clientEventUuid: _clientEventUuid,
-            photoType: 'weighbridge_ticket',
-            localFilePath: _weighbridgePhoto!.localPath,
-            sha256Hash: _weighbridgePhoto!.sha256Hash,
-            capturedAt: _weighbridgePhoto!.capturedAtIso,
-          ),
-      ];
-
-      final collection = OfflineCollection(
-        clientEventUuid: _clientEventUuid,
-        collectorId: collectorId,
-        vendorId: _selectedVendor!.id,
-        vendorName: _selectedVendor!.name,
-        vendorTier: _selectedVendor!.tier,
-        containerId: _selectedContainer!.id,
-        containerQrCode: _selectedContainer!.qrCode,
-        containerTier: _selectedContainer!.qualiplastTier,
-        scanMethod: _scanMethod,
-        fallbackReason: _fallbackReason,
-        collectedAt: nowIso,
-        gpsLat: _gpsPosition!.latitude,
-        gpsLng: _gpsPosition!.longitude,
-        gpsAccuracyMeters: _gpsPosition!.accuracy,
-        gpsIsMocked: _gpsPosition!.isMocked,
-        volumeLiters: double.parse(liters.toStringAsFixed(2)),
-        fieldFfaPercent: _ffaCtrl.text.trim().isEmpty ? null : double.parse(_ffaCtrl.text.trim()),
-        fieldMiuPercent: _miuCtrl.text.trim().isEmpty ? null : double.parse(_miuCtrl.text.trim()),
-        fieldDeviceType: _deviceType,
-        paymentAmount: double.tryParse(_paymentAmountCtrl.text.trim()) ?? 0.0,
-        paymentMethod: _paymentMethod,
-        paymentReference: _paymentRefCtrl.text.trim().isEmpty ? null : _paymentRefCtrl.text.trim(),
-        tripDistanceKm: _distanceCtrl.text.trim().isEmpty ? null : double.tryParse(_distanceCtrl.text.trim()),
-        fuelTripCost: _fuelCostCtrl.text.trim().isEmpty ? null : double.tryParse(_fuelCostCtrl.text.trim()),
-        collectorPay: _collectorPayCtrl.text.trim().isEmpty ? null : double.tryParse(_collectorPayCtrl.text.trim()),
-        receiptChannel: _receiptChannel,
-        containerOverloadFlag: containerOverloadFlag,
-        photos: photos,
-      );
-
-      await LocalDatabase.instance.insertCollectionWithPhotos(collection, photos);
-
-      if (SyncEngine.instance.isOnline) {
-        SyncEngine.instance.syncAllPending();
+      final liters = _parsedLiters();
+      if (liters == null || liters < 0.1) {
+        _showMsg('Enter a valid volume of at least 0.1 L.');
+        return;
       }
 
-      if (!mounted) return;
-      _showMsg('Collection saved to offline queue.');
-      Navigator.of(context).pop(true);
-    } catch (e) {
-      _showMsg('Failed to save: $e');
+      if (_selectedContainer!.capacityLiters > 0 &&
+          liters > _selectedContainer!.capacityLiters) {
+        _showMsg(
+          'Blocked: ${liters.toStringAsFixed(1)} L exceeds ${_selectedContainer!.qrCode} capacity (${_selectedContainer!.capacityLiters.toStringAsFixed(0)} L).',
+        );
+        return;
+      }
+
+      // CLN-017: Hard block FFA entry without FFA meter/kit reading photo.
+      if (_ffaCtrl.text.trim().isNotEmpty && _ffaPhoto == null) {
+        final captureNow = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('FFA Reading Photo Required'),
+            content: const Text(
+              'You entered a Field FFA % reading. You must capture a live camera photo of the FFA kit/meter before saving.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Capture FFA Photo')),
+            ],
+          ),
+        );
+        if (captureNow == true && mounted) {
+          await _capturePhoto('ffa_reading');
+        }
+        return;
+      }
+
+      // CLN-038: Require weighbridge kg when weighbridge ticket photo is attached.
+      final wbKg = parseLocalizedDouble(_weighbridgeKgCtrl.text);
+      if (_weighbridgePhoto != null && (wbKg == null || wbKg <= 0)) {
+        _showMsg('Enter the Weighbridge Ticket weight (kg) matching the ticket photo.');
+        return;
+      }
+
+      setState(() => _saving = true);
+
+      try {
+        final collectorId = _collectorId ?? await AppConfig.getCollectorId();
+        final nowIso = DateTime.now().toUtc().toIso8601String();
+        final gpsLowAccuracyFlag = _gpsPosition!.accuracy > 100.0;
+        final photos = <OfflinePhoto>[
+          if (_pickupPhoto != null)
+            OfflinePhoto(
+              clientEventUuid: _clientEventUuid,
+              photoType: 'pickup_evidence',
+              localFilePath: _pickupPhoto!.localPath,
+              sha256Hash: _pickupPhoto!.sha256Hash,
+              capturedAt: _pickupPhoto!.capturedAtIso,
+            ),
+          if (_ffaPhoto != null)
+            OfflinePhoto(
+              clientEventUuid: _clientEventUuid,
+              photoType: 'ffa_reading',
+              localFilePath: _ffaPhoto!.localPath,
+              sha256Hash: _ffaPhoto!.sha256Hash,
+              capturedAt: _ffaPhoto!.capturedAtIso,
+            ),
+          if (_weighbridgePhoto != null)
+            OfflinePhoto(
+              clientEventUuid: _clientEventUuid,
+              photoType: 'weighbridge_ticket',
+              localFilePath: _weighbridgePhoto!.localPath,
+              sha256Hash: _weighbridgePhoto!.sha256Hash,
+              capturedAt: _weighbridgePhoto!.capturedAtIso,
+            ),
+        ];
+
+        final collection = OfflineCollection(
+          clientEventUuid: _clientEventUuid,
+          collectorId: collectorId,
+          vendorId: _selectedVendor!.id,
+          vendorName: _selectedVendor!.name,
+          vendorTier: _selectedVendor!.tier,
+          containerId: _selectedContainer!.id,
+          containerQrCode: _selectedContainer!.qrCode,
+          containerTier: _selectedContainer!.qualiplastTier,
+          scanMethod: _scanMethod,
+          handlingMode: _handlingMode,
+          fallbackReason: _fallbackReason,
+          collectedAt: nowIso,
+          gpsLat: _gpsPosition!.latitude,
+          gpsLng: _gpsPosition!.longitude,
+          gpsAccuracyMeters: _gpsPosition!.accuracy,
+          gpsIsMocked: _gpsPosition!.isMocked,
+          volumeLiters: double.parse(liters.toStringAsFixed(2)),
+          densityUsed: _density,
+          weighbridgeKg: wbKg,
+          fieldFfaPercent: parseLocalizedDouble(_ffaCtrl.text),
+          fieldMiuPercent: parseLocalizedDouble(_miuCtrl.text),
+          fieldDeviceType: _deviceType,
+          paymentAmount: parseLocalizedDouble(_paymentAmountCtrl.text) ?? 0.0,
+          paymentMethod: _paymentMethod,
+          paymentReference: _paymentRefCtrl.text.trim().isEmpty ? null : _paymentRefCtrl.text.trim(),
+          tripDistanceKm: parseLocalizedDouble(_distanceCtrl.text),
+          fuelTripCost: parseLocalizedDouble(_fuelCostCtrl.text),
+          collectorPay: parseLocalizedDouble(_collectorPayCtrl.text),
+          receiptChannel: _receiptChannel,
+          gpsLowAccuracyFlag: gpsLowAccuracyFlag,
+          containerOverloadFlag: false,
+          photos: photos,
+        );
+
+        await LocalDatabase.instance.insertCollectionWithPhotos(collection, photos);
+        if (_handlingMode == 'swap') {
+          await LocalDatabase.instance.markContainerCollectedLocally(_selectedContainer!.id);
+        }
+
+        if (SyncEngine.instance.isOnline) {
+          SyncEngine.instance.syncAllPending();
+        }
+
+        if (!mounted) return;
+        _showMsg('Collection saved to offline queue.');
+        Navigator.of(context).pop(true);
+      } catch (e) {
+        _showMsg('Failed to save: $e');
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      _submitting = false;
     }
   }
 
@@ -513,7 +554,11 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     final containerOverload = _selectedContainer != null &&
         parsedLiters != null &&
         _selectedContainer!.capacityLiters > 0 &&
-        parsedLiters > (_selectedContainer!.capacityLiters * 1.1);
+        parsedLiters > _selectedContainer!.capacityLiters;
+    final swapBlocked = _selectedContainer != null &&
+        _handlingMode == 'swap' &&
+        _selectedContainer!.custodyState == 'collected';
+    final lowGpsAccuracy = _gpsPosition != null && _gpsPosition!.accuracy > 100.0;
     final containerMismatch = _selectedVendor != null &&
         _selectedContainer != null &&
         _selectedContainer!.assignedVendorId != null &&
@@ -680,6 +725,20 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                           _complianceChip('Animal Origin Flag', const Color(0xFFFFDAD6)),
                       ],
                     ),
+                    if (_selectedVendor!.isComplianceExpired) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Notice: Vendor MOU or ISCC declaration is expired — notify Supervisor.',
+                          style: TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
                   ],
                   const SizedBox(height: 12),
                   const Text('Container Tag', style: TextStyle(fontSize: 12, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
@@ -745,6 +804,44 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                       ),
                     ),
                   ),
+                  if (lowGpsAccuracy) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Low GPS Accuracy (±${_gpsPosition!.accuracy.toStringAsFixed(0)}m > 100m). Pickup will be flagged for review.',
+                        style: const TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  const Text('Handling Mode *', style: TextStyle(fontSize: 12, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      _choiceChip('Swap Full Can', 'swap', _handlingMode, (v) => setState(() => _handlingMode = v)),
+                      _choiceChip('Pour Into Tank', 'pour', _handlingMode, (v) => setState(() => _handlingMode = v)),
+                    ],
+                  ),
+                  if (swapBlocked) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFDAD6),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Blocked: ${_selectedContainer!.qrCode} is already Collected (In Transit). Switch to Pour mode or scan a different container.',
+                        style: const TextStyle(fontSize: 11, color: UcoColors.danger, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                   if (containerMismatch) ...[
                     const SizedBox(height: 8),
                     Container(
@@ -799,8 +896,15 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                       suffixText: _volumeInKg ? 'kg' : 'Liters',
                     ),
                     validator: (v) {
-                      final n = double.tryParse((v ?? '').trim());
-                      if (n == null || n <= 0) return 'Enter valid value > 0';
+                      final raw = parseLocalizedDouble(v ?? '');
+                      if (raw == null) return 'Enter valid value >= 0.1';
+                      final l = _volumeInKg ? ucoLitersFromKg(raw, _density) : raw;
+                      if (l < 0.1) return 'Minimum volume is 0.1 L';
+                      if (_selectedContainer != null &&
+                          _selectedContainer!.capacityLiters > 0 &&
+                          l > _selectedContainer!.capacityLiters) {
+                        return 'Exceeds ${_selectedContainer!.capacityLiters.toStringAsFixed(0)}L cap';
+                      }
                       return null;
                     },
                   ),
@@ -814,12 +918,12 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEF3C7),
+                        color: const Color(0xFFFFDAD6),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        'Warning: ${parsedLiters.toStringAsFixed(1)} L exceeds ${_selectedContainer!.qrCode} capacity (${_selectedContainer!.capacityLiters.toStringAsFixed(0)} L). Saving will flag for admin review.',
-                        style: const TextStyle(fontSize: 11, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                        'Blocked: ${parsedLiters.toStringAsFixed(1)} L exceeds ${_selectedContainer!.qrCode} capacity (${_selectedContainer!.capacityLiters.toStringAsFixed(0)} L). Split across containers.',
+                        style: const TextStyle(fontSize: 11, color: UcoColors.danger, fontWeight: FontWeight.w700),
                       ),
                     ),
                   ],
@@ -897,6 +1001,30 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                     photo: _weighbridgePhoto,
                     height: 92,
                     onTap: () => _capturePhoto('weighbridge_ticket'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _weighbridgeKgCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: _weighbridgePhoto != null
+                          ? 'Weighbridge Ticket Weight (kg) *'
+                          : 'Weighbridge Weight (kg - Opt.)',
+                      suffixText: 'kg',
+                    ),
+                    validator: (v) {
+                      final txt = (v ?? '').trim();
+                      if (_weighbridgePhoto != null && txt.isEmpty) {
+                        return 'Required when weighbridge ticket photo is attached';
+                      }
+                      if (txt.isNotEmpty) {
+                        final parsed = parseLocalizedDouble(txt);
+                        if (parsed == null || parsed <= 0) {
+                          return 'Enter valid kg > 0';
+                        }
+                      }
+                      return null;
+                    },
                   ),
                 ],
               ),

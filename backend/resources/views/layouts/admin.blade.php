@@ -67,6 +67,13 @@
                                 'fill' => false,
                             ],
                             [
+                                'route' => 'admin.trips.index',
+                                'match' => 'admin.trips.*',
+                                'label' => 'Daily Trips',
+                                'icon' => '<rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+                                'fill' => false,
+                            ],
+                            [
                                 'route' => 'admin.collectors.index',
                                 'match' => 'admin.collectors.*',
                                 'label' => 'Collectors',
@@ -78,6 +85,13 @@
                                 'match' => 'admin.audit-logs.*',
                                 'label' => 'Audit Logs',
                                 'icon' => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+                                'fill' => false,
+                            ],
+                            [
+                                'route' => 'admin.settings.index',
+                                'match' => 'admin.settings.*',
+                                'label' => 'Settings',
+                                'icon' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
                                 'fill' => false,
                             ],
                         ];
@@ -160,14 +174,21 @@
             </header>
 
             <main class="p-5 lg:p-7 flex-1 min-w-0">
-                @if(session('success'))
+                @if(session('success') || session('status'))
                     <div class="mb-6 px-5 py-3.5 rounded-2xl bg-[#1A1C19] text-white text-sm flex items-center gap-3 shadow-sm">
                         <span class="w-7 h-7 rounded-xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="20 6 9 17 4 12"/>
                             </svg>
                         </span>
-                        <span class="font-medium">{{ session('success') }}</span>
+                        <span class="font-medium">{{ session('success') ?? session('status') }}</span>
+                    </div>
+                @endif
+
+                @if(session('warning'))
+                    <div class="mb-6 px-5 py-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-sm flex items-center gap-3 shadow-sm">
+                        <span class="w-7 h-7 rounded-xl bg-amber-400 text-[#141513] flex items-center justify-center shrink-0 font-bold">!</span>
+                        <span class="font-medium">{{ session('warning') }}</span>
                     </div>
                 @endif
 
