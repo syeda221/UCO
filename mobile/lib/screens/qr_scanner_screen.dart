@@ -110,10 +110,6 @@ class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProv
       return;
     }
 
-    LocalContainer selected = containers.first;
-    final reasonCtrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
     final outcome = await showModalBottomSheet<QrScanResult>(
       context: context,
       isScrollControlled: true,
@@ -121,86 +117,15 @@ class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProv
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-          ),
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Unreadable QR Fallback',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Select the container manually and enter why the QR could not be scanned (logged for audit).',
-                  style: TextStyle(fontSize: 12, color: UcoColors.mutedInk),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<LocalContainer>(
-                  initialValue: selected,
-                  items: containers
-                      .map((c) => DropdownMenuItem(
-                            value: c,
-                            child: Text(
-                              '${c.qrCode} • ${c.qualiplastTier}${c.custodyState == 'collected' ? ' (In Transit)' : ''}',
-                            ),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setModalState(() => selected = v);
-                  },
-                  decoration: const InputDecoration(labelText: 'Select Container'),
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: reasonCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Mandatory Reason *',
-                    hintText: 'e.g. QR sticker covered in oil / torn',
-                  ),
-                  validator: (v) => (v == null || v.trim().length < 5)
-                      ? 'Please enter a clear reason (min 5 chars)'
-                      : null,
-                ),
-                const SizedBox(height: 18),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: UcoColors.charcoal,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: const StadiumBorder(),
-                  ),
-                  onPressed: () {
-                    if (!formKey.currentState!.validate()) return;
-                    Navigator.of(ctx).pop(
-                      QrScanResult(
-                        container: selected,
-                        scanMethod: 'manual_fallback',
-                        fallbackReason: reasonCtrl.text.trim(),
-                      ),
-                    );
-                  },
-                  child: const Text('Confirm Manual Fallback', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      builder: (_) => _ManualFallbackSheet(containers: containers),
     );
 
     if (outcome != null && mounted) {
-      Navigator.of(context).pop(outcome);
+      // Let the modal bottom sheet route finish deactivating its focus scope before popping.
+      await Future<void>.delayed(const Duration(milliseconds: 280));
+      if (mounted) {
+        Navigator.of(context).pop(outcome);
+      }
     }
   }
 
@@ -390,6 +315,115 @@ class _QrScannerScreenState extends State<QrScannerScreen> with SingleTickerProv
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ManualFallbackSheet extends StatefulWidget {
+  final List<LocalContainer> containers;
+
+  const _ManualFallbackSheet({required this.containers});
+
+  @override
+  State<_ManualFallbackSheet> createState() => _ManualFallbackSheetState();
+}
+
+class _ManualFallbackSheetState extends State<_ManualFallbackSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _reasonCtrl = TextEditingController();
+  late LocalContainer _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.containers.first;
+  }
+
+  @override
+  void dispose() {
+    _reasonCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Unreadable QR Fallback',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Select the container manually and enter why the QR could not be scanned (logged for audit).',
+              style: TextStyle(fontSize: 12, color: UcoColors.mutedInk),
+            ),
+            const SizedBox(height: 16),
+            DropdownButtonFormField<LocalContainer>(
+              initialValue: _selected,
+              items: widget.containers
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c,
+                      child: Text(
+                        '${c.qrCode} • ${c.qualiplastTier}${c.custodyState == 'collected' ? ' (In Transit)' : ''}',
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _selected = v);
+              },
+              decoration: const InputDecoration(labelText: 'Select Container'),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _reasonCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Mandatory Reason *',
+                hintText: 'e.g. QR sticker covered in oil / torn',
+              ),
+              validator: (v) => (v == null || v.trim().length < 5)
+                  ? 'Please enter a clear reason (min 5 chars)'
+                  : null,
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: UcoColors.charcoal,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: const StadiumBorder(),
+              ),
+              onPressed: () {
+                if (!_formKey.currentState!.validate()) return;
+                final reason = _reasonCtrl.text.trim();
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.of(context).pop(
+                  QrScanResult(
+                    container: _selected,
+                    scanMethod: 'manual_fallback',
+                    fallbackReason: reason,
+                  ),
+                );
+              },
+              child: const Text('Confirm Manual Fallback', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -9,6 +9,7 @@ import 'collection_detail_screen.dart';
 import 'login_screen.dart';
 import 'new_collection_screen.dart';
 import 'qr_scanner_screen.dart';
+import '../widgets/server_url_dialog.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -152,6 +153,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       MaterialPageRoute(builder: (_) => const QrScannerScreen()),
     );
     if (scan == null || !mounted) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => NewCollectionScreen(
@@ -161,72 +163,60 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (created == true || mounted) {
-      await _loadData();
-      if (!SyncEngine.instance.isSyncing) {
-        _loadServerHistory();
-      }
+    if (!mounted) return;
+    await _loadData();
+    if (!SyncEngine.instance.isSyncing) {
+      _loadServerHistory();
+    }
+    if (created == true && mounted) {
+      _showSavedCollectionSnackBar();
     }
   }
 
   Future<void> _startNewCollection({LocalVendor? vendor}) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => NewCollectionScreen(preSelectedVendor: vendor)),
     );
-    if (created == true || mounted) {
-      await _loadData();
-      if (!SyncEngine.instance.isSyncing) {
-        _loadServerHistory();
-      }
+    if (!mounted) return;
+    await _loadData();
+    if (!SyncEngine.instance.isSyncing) {
+      _loadServerHistory();
     }
+    if (created == true && mounted) {
+      _showSavedCollectionSnackBar();
+    }
+  }
+
+  void _showSavedCollectionSnackBar() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          SyncEngine.instance.isOnline
+              ? 'Collection saved — syncing in background...'
+              : 'Collection saved offline — will auto-sync when online.',
+        ),
+      ),
+    );
   }
 
   Future<void> _openDailyTripDialog() async {
     final todayDate = DateTime.now().toUtc().toIso8601String().substring(0, 10);
-    final distCtrl = TextEditingController(
-      text: (_todayTrip?.totalDistanceKm ?? 0) > 0 ? _todayTrip!.totalDistanceKm.toStringAsFixed(1) : '',
-    );
-    final fuelCtrl = TextEditingController(
-      text: (_todayTrip?.fuelTripCost ?? 0) > 0 ? _todayTrip!.fuelTripCost.toStringAsFixed(2) : '',
-    );
-
-    final saved = await showDialog<bool>(
+    final result = await showDialog<({double distanceKm, double fuelCost})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text("Today's Trip ($todayDate)"),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: distCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Total Distance Today (km)'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: fuelCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Total Fuel Cost Today'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: UcoColors.lime, foregroundColor: UcoColors.ink),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save Trip', style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ],
+      builder: (_) => _DailyTripDialog(
+        todayDate: todayDate,
+        initialDistanceKm: _todayTrip?.totalDistanceKm ?? 0,
+        initialFuelCost: _todayTrip?.fuelTripCost ?? 0,
       ),
     );
 
-    if (saved == true) {
+    if (result != null) {
       final trip = LocalDailyTrip(
         collectorId: _collectorId,
         tripDate: todayDate,
-        totalDistanceKm: parseLocalizedDouble(distCtrl.text) ?? 0,
-        fuelTripCost: parseLocalizedDouble(fuelCtrl.text) ?? 0,
+        totalDistanceKm: result.distanceKm,
+        fuelTripCost: result.fuelCost,
         collectorPay: 0,
         syncStatus: 'pending',
       );
@@ -242,42 +232,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
       }
     }
-    distCtrl.dispose();
-    fuelCtrl.dispose();
   }
 
   Future<void> _openServerUrlDialog() async {
-    final currentUrl = await AppConfig.getBaseUrl();
-    final ctrl = TextEditingController(text: currentUrl);
-    if (!mounted) return;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('API Server URL'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(
-            hintText: 'https://api.yourdomain.com/api/v1',
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              await AppConfig.setBaseUrl(ctrl.text);
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Server URL updated.')),
-                );
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+    final updated = await showServerUrlDialog(context);
+    if (updated && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Server URL updated.')),
+      );
+    }
   }
 
   Future<void> _openProfileSheet() async {
@@ -1566,6 +1529,87 @@ class _KpiCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DailyTripDialog extends StatefulWidget {
+  final String todayDate;
+  final double initialDistanceKm;
+  final double initialFuelCost;
+
+  const _DailyTripDialog({
+    required this.todayDate,
+    required this.initialDistanceKm,
+    required this.initialFuelCost,
+  });
+
+  @override
+  State<_DailyTripDialog> createState() => _DailyTripDialogState();
+}
+
+class _DailyTripDialogState extends State<_DailyTripDialog> {
+  late final TextEditingController _distCtrl;
+  late final TextEditingController _fuelCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _distCtrl = TextEditingController(
+      text: widget.initialDistanceKm > 0 ? widget.initialDistanceKm.toStringAsFixed(1) : '',
+    );
+    _fuelCtrl = TextEditingController(
+      text: widget.initialFuelCost > 0 ? widget.initialFuelCost.toStringAsFixed(2) : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _distCtrl.dispose();
+    _fuelCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text("Today's Trip (${widget.todayDate})"),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _distCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Total Distance Today (km)'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _fuelCtrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Total Fuel Cost Today'),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Navigator.of(context).pop();
+          },
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: UcoColors.lime, foregroundColor: UcoColors.ink),
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Navigator.of(context).pop((
+              distanceKm: parseLocalizedDouble(_distCtrl.text) ?? 0,
+              fuelCost: parseLocalizedDouble(_fuelCtrl.text) ?? 0,
+            ));
+          },
+          child: const Text('Save Trip', style: TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ],
     );
   }
 }

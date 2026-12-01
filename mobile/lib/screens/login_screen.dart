@@ -4,6 +4,7 @@ import '../core/config.dart';
 import '../core/theme.dart';
 import '../services/api_client.dart';
 import '../services/sync_engine.dart';
+import '../widgets/server_url_dialog.dart';
 import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -31,36 +32,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _openServerUrlDialog() async {
-    final currentUrl = await AppConfig.getBaseUrl();
-    final ctrl = TextEditingController(text: currentUrl);
-    if (!mounted) return;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('API Server URL'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(
-            hintText: 'https://api.yourdomain.com/api/v1',
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(
-            onPressed: () async {
-              await AppConfig.setBaseUrl(ctrl.text);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
+    await showServerUrlDialog(context);
   }
 
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
+    FocusManager.instance.primaryFocus?.unfocus();
 
     setState(() {
       _loading = true;
@@ -87,6 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await SyncEngine.instance.refreshMasterData();
       await SyncEngine.instance.initMonitoring();
 
+      await Future<void>.delayed(const Duration(milliseconds: 50));
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(builder: (_) => const HomeScreen()),

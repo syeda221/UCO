@@ -273,7 +273,10 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                             style: const TextStyle(color: UcoColors.lime, fontSize: 10, fontWeight: FontWeight.w700),
                           ),
                         ),
-                        onTap: () => Navigator.of(ctx).pop(v),
+                        onTap: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          Navigator.of(ctx).pop(v);
+                        },
                       );
                     },
                   ),
@@ -404,6 +407,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
       }
 
       setState(() => _saving = true);
+      var popped = false;
 
       try {
         final collectorId = _collectorId ?? await AppConfig.getCollectorId();
@@ -477,16 +481,18 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
         }
 
         if (!mounted) return;
-        _showMsg(
-          online
-              ? 'Collection saved — syncing in background...'
-              : 'Collection saved offline — will auto-sync when online.',
-        );
+        // Release field focus before popping so _FocusInheritedScope settles cleanly.
+        FocusManager.instance.primaryFocus?.unfocus();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        if (!mounted) return;
+        popped = true;
         Navigator.of(context).pop(true);
       } catch (e) {
-        _showMsg('Failed to save: $e');
+        if (mounted) _showMsg('Failed to save: $e');
       } finally {
-        if (mounted) setState(() => _saving = false);
+        if (mounted && !popped) {
+          setState(() => _saving = false);
+        }
       }
     } finally {
       _submitting = false;
