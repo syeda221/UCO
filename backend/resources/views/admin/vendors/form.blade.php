@@ -22,7 +22,7 @@
                 ? min(100, round(($profileStats['month_liters'] / $profileStats['expected_liters']) * 100))
                 : 0;
         @endphp
-        <div class="max-w-5xl bg-[#1A1C19] text-white rounded-[24px] p-6 mb-6 shadow-md">
+        <div class="max-w-5xl bg-[#1A1C19] text-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 mb-6 shadow-md">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div class="flex items-center gap-3">
                     <div class="w-11 h-11 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
@@ -283,12 +283,12 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div class="flex gap-2">
+                    <div class="flex flex-col sm:flex-row gap-2">
                         <input type="text" id="place_search_input" placeholder="Search address or place..."
                                onkeydown="if(event.key==='Enter'){event.preventDefault(); searchPlace();}"
-                               class="flex-1 px-3.5 py-2 rounded-full bg-white text-xs focus:outline-none">
+                               class="w-full sm:flex-1 px-3.5 py-2 rounded-full bg-white text-xs focus:outline-none">
                         <button type="button" onclick="searchPlace()"
-                                class="px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95">
+                                class="w-full sm:w-auto px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95">
                             Search
                         </button>
                     </div>
@@ -300,7 +300,7 @@
                 </div>
 
                 <div id="map_status" class="text-[11px] text-[#5D5F5B] hidden"></div>
-                <div id="vendor_map" class="w-full rounded-2xl border border-[#E6E7E3] z-0" style="height: 280px; min-height: 280px;"></div>
+                <div id="vendor_map" class="w-full rounded-2xl border border-[#E6E7E3] z-0 h-[220px] sm:h-[280px]"></div>
                 <p class="text-[11px] text-[#7A7D78]">Click anywhere on the map or drag the pin to set exact coordinates.</p>
             </div>
 
@@ -319,12 +319,9 @@
                 </div>
             </div>
             <p class="text-xs text-[#7A7D78]">Note: Field pickups farther than {{ (int) \App\Models\AppSetting::gpsThresholdMeters() }}m from these coordinates will automatically trigger an Admin GPS Mismatch Flag (collector work is not blocked).</p>
-            <div id="ghana_gps_warning" class="hidden px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-900">
-                Warning: Entered GPS coordinates appear outside Ghana boundaries (Lat 4.5 to 11.2, Lng -3.3 to 1.3). Please verify before saving.
-            </div>
         </div>
 
-        <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] space-y-5 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+        <div class="bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] space-y-5 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="w-10 h-10 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
@@ -504,8 +501,8 @@
             </label>
         </div>
 
-        <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] space-y-4 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
-            <div class="flex items-center justify-between gap-3">
+        <div class="bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] space-y-4 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="w-10 h-10 rounded-2xl bg-[#B6F500]/35 text-[#141513] flex items-center justify-center shrink-0">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -537,25 +534,25 @@
                 @endphp
 
                 @foreach($contacts as $idx => $contact)
-                    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-center contact-row">
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 sm:gap-3 items-center contact-row p-3 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] md:p-0 md:rounded-none md:bg-transparent md:border-0">
                         <label class="md:col-span-1 flex items-center gap-1.5 text-xs font-semibold text-[#5D5F5B] cursor-pointer">
                             <input type="radio" name="primary_contact_index" value="{{ $idx }}"
                                    class="accent-[#1A1C19] w-4 h-4 contact-primary-radio"
                                    @checked((int) $primaryIdx === (int) $idx)>
-                            <span class="md:hidden">Primary</span>
+                            <span class="md:hidden">Primary Contact</span>
                             <span class="hidden md:inline text-[11px]">Pri</span>
                         </label>
                         <input type="text" name="contact_names[]" value="{{ $contact['name'] ?? '' }}" placeholder="Contact Name *"
-                               class="md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                               class="md:col-span-3 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm">
                         <input type="text" name="contact_roles[]" value="{{ $contact['role'] ?? '' }}" placeholder="Role (e.g. Chef / Owner)"
-                               class="md:col-span-2 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                               class="md:col-span-2 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm">
                         <input type="text" name="contact_phones[]" value="{{ $contact['phone'] ?? '' }}" placeholder="Phone (e.g. +233 24...)*"
-                               class="md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                               class="md:col-span-3 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm">
                         <div class="md:col-span-3 flex gap-2 items-center">
                             <input type="email" name="contact_emails[]" value="{{ $contact['email'] ?? '' }}" placeholder="Email (optional)"
-                                   class="flex-1 min-w-0 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm">
+                                   class="flex-1 min-w-0 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm">
                             <button type="button" onclick="removeContactRow(this)" title="Remove row"
-                                    class="px-2.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-semibold text-[#7A7D78] hover:text-red-700">&times;</button>
+                                    class="px-2.5 py-2 rounded-full bg-white md:bg-[#F5F5F3] text-xs font-semibold text-[#7A7D78] hover:text-red-700">&times;</button>
                         </div>
                     </div>
                 @endforeach
@@ -563,14 +560,14 @@
             <p class="text-[11px] text-[#7A7D78]">Select one Primary contact (must have a name and 7–20 digit phone number).</p>
         </div>
 
-        <div class="flex items-center gap-3">
-            <button type="submit" class="px-6 py-3 rounded-full bg-[#B6F500] text-[#141513] text-sm font-bold shadow-sm hover:brightness-95 transition inline-flex items-center gap-2">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+            <button type="submit" class="w-full sm:w-auto px-6 py-3 rounded-full bg-[#B6F500] text-[#141513] text-sm font-bold shadow-sm hover:brightness-95 transition inline-flex items-center justify-center gap-2">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="20 6 9 17 4 12"/>
                 </svg>
                 <span>{{ $isEdit ? 'Save Vendor Changes' : 'Register Vendor' }}</span>
             </button>
-            <a href="{{ route('admin.vendors.index') }}" class="px-5 py-3 rounded-full bg-white border border-[#E6E7E3] text-sm font-semibold hover:bg-[#F5F5F3]">
+            <a href="{{ route('admin.vendors.index') }}" class="w-full sm:w-auto text-center px-5 py-3 rounded-full bg-white border border-[#E6E7E3] text-sm font-semibold hover:bg-[#F5F5F3]">
                 Cancel
             </a>
         </div>
@@ -578,7 +575,7 @@
 
     @if($isEdit)
         <!-- 4. Standalone Document & Permit History + Direct Upload/Renew -->
-        <div class="max-w-5xl bg-white rounded-[24px] p-6 border border-[#E6E7E3] mt-6 space-y-5 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+        <div class="max-w-5xl bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] mt-6 space-y-5 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
             <div class="flex items-center gap-3">
                 <span class="w-10 h-10 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -589,7 +586,7 @@
             </div>
 
             <form method="POST" action="{{ route('admin.vendors.documents.store', $vendor) }}" enctype="multipart/form-data"
-                  class="p-4 rounded-2xl bg-[#F5F5F3] space-y-3 border border-[#E6E7E3]">
+                  class="p-3.5 sm:p-4 rounded-2xl bg-[#F5F5F3] space-y-3 border border-[#E6E7E3]">
                 @csrf
                 <div class="text-xs font-bold text-[#141513]">Quick Upload / Renew Permit Document</div>
                 <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
@@ -611,13 +608,13 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="flex flex-wrap items-center gap-3">
-                    <div class="flex-1 min-w-[260px]">
+                <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
+                    <div class="w-full sm:flex-1 sm:min-w-[220px]">
                         <x-admin.file-input name="document_file" :required="true" />
                     </div>
                     <input type="text" name="doc_notes" placeholder="Optional note (e.g. Annual renewal)"
-                           class="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
-                    <button type="submit" class="px-5 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
+                           class="w-full sm:flex-1 sm:min-w-[180px] px-3.5 py-2.5 rounded-2xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                    <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
                         Upload Document
                     </button>
                 </div>
@@ -628,7 +625,47 @@
                     No permits or compliance documents recorded yet.
                 </div>
             @else
-                <div class="overflow-x-auto">
+                <div class="md:hidden space-y-2.5">
+                    @foreach($vendor->documents as $doc)
+                        <div class="rounded-2xl border border-[#E6E7E3] bg-[#FAFBF9] p-3.5 space-y-2 text-xs">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="font-bold text-[#141513]">{{ $doc->typeLabel() }}</div>
+                                @if($doc->status === 'replaced')
+                                    <span class="px-2.5 py-0.5 rounded-full bg-[#F5F5F3] text-[#7A7D78] font-bold shrink-0">Replaced</span>
+                                @elseif($doc->isExpired())
+                                    <span class="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-bold shrink-0">Expired</span>
+                                @elseif($doc->isExpiringSoon())
+                                    <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold shrink-0">Expiring Soon</span>
+                                @else
+                                    <span class="px-2.5 py-0.5 rounded-full bg-[#B6F500] text-[#141513] font-bold shrink-0">Active</span>
+                                @endif
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 text-[11px] text-[#5D5F5B]">
+                                <div>Ref: <span class="font-mono text-[#141513]">{{ $doc->reference_number ?: '—' }}</span></div>
+                                <div>Exp: <span class="text-[#141513]">{{ $doc->expiry_date?->format('d M Y') ?: '—' }}</span></div>
+                            </div>
+                            <a href="{{ route('admin.vendors.documents.download', [$vendor, $doc]) }}" class="block underline font-bold text-[#141513] truncate">
+                                {{ $doc->file_name }}
+                            </a>
+                            @if($doc->status === 'active')
+                                <div class="flex items-center gap-2 pt-1">
+                                    <button type="button" onclick="selectForReplace({{ $doc->id }})"
+                                            class="flex-1 py-1.5 rounded-full bg-[#1A1C19] text-white font-bold text-center">
+                                        Renew
+                                    </button>
+                                    <form method="POST" action="{{ route('admin.vendors.documents.expire', [$vendor, $doc]) }}" class="flex-1">
+                                        @csrf
+                                        <button type="submit" class="w-full py-1.5 rounded-full bg-red-50 text-red-700 font-bold">
+                                            Mark Expired
+                                        </button>
+                                    </form>
+                                </div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+
+                <div class="hidden md:block overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead class="text-[#7A7D78] bg-[#F5F5F3] uppercase tracking-wider">
                             <tr>
@@ -696,7 +733,7 @@
 
         <!-- 5. Assigned Containers & Recent Collection History -->
         <div class="max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-            <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+            <div class="bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <div class="flex items-center gap-2.5">
                         <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
@@ -824,13 +861,6 @@
         }).addTo(map);
         setTimeout(() => map.invalidateSize(), 250);
 
-        function checkGhanaBounds(lat, lng) {
-            const warnEl = document.getElementById('ghana_gps_warning');
-            if (!warnEl || isNaN(lat) || isNaN(lng)) return;
-            const outside = lat < 4.5 || lat > 11.2 || lng < -3.3 || lng > 1.3;
-            warnEl.classList.toggle('hidden', !outside);
-        }
-
         function setCoords(lat, lng, zoom = null, msg = null) {
             const fixedLat = Number(lat).toFixed(7);
             const fixedLng = Number(lng).toFixed(7);
@@ -838,7 +868,6 @@
             lngInput.value = fixedLng;
             marker.setLatLng([fixedLat, fixedLng]);
             geofenceCircle.setLatLng([fixedLat, fixedLng]);
-            checkGhanaBounds(Number(lat), Number(lng));
             if (zoom) {
                 map.setView([fixedLat, fixedLng], zoom);
             } else {
@@ -848,10 +877,6 @@
                 statusBox.textContent = msg;
                 statusBox.classList.remove('hidden');
             }
-        }
-
-        if (latInput.value && lngInput.value) {
-            checkGhanaBounds(parseFloat(latInput.value), parseFloat(lngInput.value));
         }
 
         map.on('click', (e) => setCoords(e.latlng.lat, e.latlng.lng, map.getZoom() < 15 ? 16 : null, `Pin & ${gpsThresholdMeters}m geofence updated from map click.`));
@@ -870,7 +895,6 @@
                 marker.setLatLng([lat, lng]);
                 geofenceCircle.setLatLng([lat, lng]);
                 map.setView([lat, lng], 16);
-                checkGhanaBounds(lat, lng);
             }
         }
 
@@ -955,7 +979,7 @@
             const container = document.getElementById('contact-chain-list');
             const idx = container.querySelectorAll('.contact-row').length;
             const row = document.createElement('div');
-            row.className = 'grid grid-cols-1 md:grid-cols-12 gap-3 items-center contact-row';
+            row.className = 'grid grid-cols-1 md:grid-cols-12 gap-2.5 sm:gap-3 items-center contact-row p-3 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] md:p-0 md:rounded-none md:bg-transparent md:border-0';
 
             const radioLabel = document.createElement('label');
             radioLabel.className = 'md:col-span-1 flex items-center gap-1.5 text-xs font-semibold text-[#5D5F5B] cursor-pointer';
@@ -966,7 +990,7 @@
             radio.className = 'accent-[#1A1C19] w-4 h-4 contact-primary-radio';
             const mobSpan = document.createElement('span');
             mobSpan.className = 'md:hidden';
-            mobSpan.textContent = 'Primary';
+            mobSpan.textContent = 'Primary Contact';
             const deskSpan = document.createElement('span');
             deskSpan.className = 'hidden md:inline text-[11px]';
             deskSpan.textContent = 'Pri';
@@ -978,19 +1002,19 @@
             nameInput.type = 'text';
             nameInput.name = 'contact_names[]';
             nameInput.placeholder = 'Contact Name *';
-            nameInput.className = 'md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
+            nameInput.className = 'md:col-span-3 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm';
 
             const roleInput = document.createElement('input');
             roleInput.type = 'text';
             roleInput.name = 'contact_roles[]';
             roleInput.placeholder = 'Role';
-            roleInput.className = 'md:col-span-2 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
+            roleInput.className = 'md:col-span-2 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm';
 
             const phoneInput = document.createElement('input');
             phoneInput.type = 'text';
             phoneInput.name = 'contact_phones[]';
             phoneInput.placeholder = 'Phone (e.g. +233 24...)*';
-            phoneInput.className = 'md:col-span-3 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
+            phoneInput.className = 'md:col-span-3 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm';
 
             const emailWrap = document.createElement('div');
             emailWrap.className = 'md:col-span-3 flex gap-2 items-center';
@@ -999,12 +1023,12 @@
             emailInput.type = 'email';
             emailInput.name = 'contact_emails[]';
             emailInput.placeholder = 'Email (optional)';
-            emailInput.className = 'flex-1 min-w-0 px-4 py-2 rounded-2xl bg-[#F5F5F3] text-sm';
+            emailInput.className = 'flex-1 min-w-0 px-4 py-2 rounded-2xl bg-white md:bg-[#F5F5F3] text-sm';
 
             const rmBtn = document.createElement('button');
             rmBtn.type = 'button';
             rmBtn.title = 'Remove row';
-            rmBtn.className = 'px-2.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-semibold text-[#7A7D78] hover:text-red-700';
+            rmBtn.className = 'px-2.5 py-2 rounded-full bg-white md:bg-[#F5F5F3] text-xs font-semibold text-[#7A7D78] hover:text-red-700';
             rmBtn.textContent = '\u00D7';
             rmBtn.onclick = function () { removeContactRow(this); };
 

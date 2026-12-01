@@ -107,11 +107,11 @@
                                class="w-full px-4 py-2.5 rounded-2xl bg-[#F5F5F3] text-sm focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                     </div>
 
-                    <div class="pt-2 flex justify-end gap-3">
+                    <div class="pt-2 flex flex-col-reverse sm:flex-row justify-end gap-2.5 sm:gap-3">
                         <a href="{{ route('admin.containers.index') }}"
-                           class="px-5 py-2.5 rounded-full bg-[#F5F5F3] text-[#141513] text-xs font-bold">Cancel</a>
+                           class="w-full sm:w-auto text-center px-5 py-2.5 rounded-full bg-[#F5F5F3] text-[#141513] text-xs font-bold">Cancel</a>
                         <button type="submit"
-                                class="px-6 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
+                                class="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition">
                             Save Container Changes
                         </button>
                     </div>
@@ -133,7 +133,37 @@
                         No transfer or assignment events logged yet. Updates saved above will appear here.
                     </div>
                 @else
-                    <div class="overflow-x-auto">
+                    <div class="md:hidden space-y-2.5">
+                        @foreach($container->assignments as $asg)
+                            @php
+                                $tone = match ($asg->action) {
+                                    'assigned', 'transferred' => 'volt',
+                                    'status_changed' => 'amber',
+                                    default => 'neutral',
+                                };
+                            @endphp
+                            <div class="rounded-2xl border border-[#E6E7E3] bg-[#FAFBF9] p-3.5 space-y-2 text-xs">
+                                <div class="flex items-center justify-between gap-2">
+                                    <x-admin.badge :tone="$tone">{{ str_replace('_', ' ', strtoupper($asg->action)) }}</x-admin.badge>
+                                    <span class="font-mono text-[11px] text-[#7A7D78]">{{ $asg->created_at?->format('d M Y, H:i') }}</span>
+                                </div>
+                                <div class="text-[#141513]">
+                                    <span class="text-[#7A7D78]">From:</span> {{ $asg->fromVendor ? $asg->fromVendor->vendor_code . ' — ' . $asg->fromVendor->name : 'Depot Stock' }}
+                                </div>
+                                <div class="font-semibold text-[#141513]">
+                                    <span class="text-[#7A7D78] font-normal">To:</span> {{ $asg->toVendor ? $asg->toVendor->vendor_code . ' — ' . $asg->toVendor->name : 'Depot Stock' }}
+                                </div>
+                                <div class="flex flex-wrap justify-between gap-2 text-[11px] text-[#7A7D78]">
+                                    <span>By: {{ $asg->assignedBy?->name ?? 'System' }}</span>
+                                    @if($asg->notes)
+                                        <span class="text-[#5D5F5B]">{{ $asg->notes }}</span>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <div class="hidden md:block overflow-x-auto">
                         <table class="w-full text-left text-xs">
                             <thead class="bg-[#F5F5F3] text-[#7A7D78] uppercase tracking-wider">
                                 <tr>

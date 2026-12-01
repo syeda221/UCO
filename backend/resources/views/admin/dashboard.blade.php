@@ -174,7 +174,7 @@
     </div>
 
     <!-- Quick Operations Command Row -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-6">
         <a href="{{ route('admin.vendors.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
             <div class="flex items-center gap-2.5">
                 <span class="w-8 h-8 rounded-xl bg-[#B6F500]/25 text-[#141513] flex items-center justify-center">
@@ -236,25 +236,25 @@
     @endif
 
     <!-- Row 2: Stitch Charcoal Glowing SVG Area Chart + Collector Sync Health -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        <div class="lg:col-span-2 bg-[#1A1C19] text-white rounded-[24px] p-6 shadow-md flex flex-col justify-between relative overflow-hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 mb-6">
+        <div class="lg:col-span-2 bg-[#1A1C19] text-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 shadow-md flex flex-col justify-between relative overflow-hidden">
             <div>
-                <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-5">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
                             <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
                             </svg>
                         </div>
-                        <h2 class="font-display font-bold text-lg text-white">Daily Collection Volume (Liters)</h2>
+                        <h2 class="font-display font-bold text-base sm:text-lg text-white truncate">Daily Collection Volume (Liters)</h2>
                     </div>
-                    <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#272A25] text-[#B6F500] text-xs font-bold">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#272A25] text-[#B6F500] text-xs font-bold shrink-0">
                         <span class="w-2 h-2 rounded-full bg-[#B6F500] shadow-[0_0_8px_#B6F500]"></span>
                         Live
                     </span>
                 </div>
 
-                <div class="grid grid-cols-3 gap-3 p-3.5 rounded-2xl bg-white/5 mb-4">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 p-3 sm:p-3.5 rounded-2xl bg-white/5 mb-4">
                     <div>
                         <div class="text-[11px] text-[#A3A6A0] uppercase tracking-wider">7-Day Total</div>
                         <div class="font-display font-bold text-base text-white mt-0.5">{{ number_format($weeklyTotal, 1) }} L</div>
@@ -313,17 +313,17 @@
             </div>
 
             <!-- X-Axis Real Day Labels -->
-            <div class="grid grid-cols-7 gap-2 pt-2 text-center text-[11px] font-semibold">
+            <div class="grid grid-cols-7 gap-1 sm:gap-2 pt-2 text-center text-[10px] sm:text-[11px] font-semibold">
                 @foreach($chartPoints as $idx => $pt)
-                    <div class="{{ $idx === $peakIndex && $pt['liters'] > 0 ? 'text-[#B6F500]' : 'text-[#A3A6A0]' }}">
-                        <div>{{ $pt['label'] }}</div>
-                        <div class="text-[10px] opacity-80">{{ number_format($pt['liters'], 1) }}L</div>
+                    <div class="min-w-0 {{ $idx === $peakIndex && $pt['liters'] > 0 ? 'text-[#B6F500]' : 'text-[#A3A6A0]' }}">
+                        <div class="truncate">{{ $pt['label'] }}</div>
+                        <div class="text-[9px] sm:text-[10px] opacity-80 truncate">{{ number_format($pt['liters'], 0) }}L</div>
                     </div>
                 @endforeach
             </div>
         </div>
 
-        <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
+        <div class="bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between mb-5">
                     <div class="flex items-center gap-2.5">
@@ -372,10 +372,10 @@
     </div>
 
     <!-- Row 3: Latest Synced Collection Events -->
-    <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+    <div class="bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-5">
             <div class="flex items-center gap-3">
-                <span class="w-9 h-9 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
+                <span class="w-9 h-9 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
                     </svg>
@@ -392,7 +392,30 @@
                 No collection events synced yet.
             </div>
         @else
-            <div class="overflow-x-auto">
+            <div class="md:hidden space-y-2.5">
+                @foreach($latestEvents as $evt)
+                    <div class="rounded-2xl border border-[#E6E7E3] bg-[#FAFBF9] p-3.5 space-y-2 text-xs">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="font-bold text-sm text-[#141513] truncate">{{ $evt->vendor?->name }}</div>
+                                <div class="text-[11px] text-[#7A7D78]">{{ $evt->collector?->name }} &bull; {{ $evt->collected_at?->format('d M Y, H:i') }}</div>
+                            </div>
+                            <span class="px-2 py-0.5 rounded bg-[#1A1C19] text-[#B6F500] font-mono text-[11px] font-bold shrink-0">
+                                {{ number_format($evt->volume_liters, 1) }} L
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-[#E6E7E3]">{{ $evt->container?->qr_code }}</span>
+                            <a href="{{ route('admin.events.show', $evt) }}"
+                               class="px-3 py-1 rounded-full bg-[#1A1C19] text-white text-xs font-bold">
+                                Inspect &rarr;
+                            </a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="hidden md:block overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-xs uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
                         <tr>

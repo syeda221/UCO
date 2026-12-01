@@ -5,7 +5,7 @@
 
 @section('content')
     <div class="max-w-3xl space-y-6">
-        <div class="bg-[#1A1C19] text-white rounded-[26px] p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="bg-[#1A1C19] text-white rounded-[20px] sm:rounded-[26px] p-4 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
                 <div class="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[#B6F500]">
                     <span class="w-2 h-2 rounded-full bg-[#B6F500]"></span>
@@ -25,7 +25,7 @@
         </div>
 
         <form method="POST" action="{{ route('admin.settings.update') }}"
-              class="bg-white rounded-[26px] border border-[#E6E7E3] p-6 sm:p-7 space-y-6 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
+              class="bg-white rounded-[20px] sm:rounded-[26px] border border-[#E6E7E3] p-4 sm:p-7 space-y-5 sm:space-y-6 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
             @csrf
             @method('PUT')
 
@@ -80,7 +80,7 @@
             <div class="pt-4 border-t border-[#E6E7E3] flex flex-wrap items-center justify-between gap-3">
                 <span class="text-xs text-[#7A7D78]">All changes are logged in the immutable Audit Trail.</span>
                 <button type="submit"
-                        class="inline-flex items-center gap-2 rounded-full bg-[#B6F500] hover:bg-[#a6e000] text-[#141513] font-bold text-sm px-6 py-3 shadow-sm transition-colors cursor-pointer">
+                        class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#B6F500] hover:bg-[#a6e000] text-[#141513] font-bold text-sm px-6 py-3 shadow-sm transition-colors cursor-pointer">
                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/>
                     </svg>

@@ -341,10 +341,10 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="flex flex-wrap items-center gap-2 self-start md:self-auto shrink-0">
+                        <div class="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
                             <a href="{{ $waUrl }}" target="_blank" rel="noopener"
                                onclick="logReceiptDispatch('whatsapp')"
-                               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition shadow-sm">
+                               class="flex-1 md:flex-none justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition shadow-sm">
                                 <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
                                     <path d="M12.031 2C6.496 2 2 6.494 2 12.029c0 1.77.462 3.498 1.34 5.02L2 22l5.104-1.34a9.98 9.98 0 0 0 4.927 1.28h.004c5.534 0 10.029-4.495 10.029-10.031A9.97 9.97 0 0 0 12.031 2zm0 18.36a8.31 8.31 0 0 1-4.238-1.154l-.304-.18-3.149.827.84-3.07-.197-.315a8.29 8.29 0 0 1-1.272-4.439c0-4.597 3.742-8.338 8.32-8.338 2.222 0 4.31.866 5.88 2.436a8.27 8.27 0 0 1 2.435 5.885c0 4.598-3.742 8.34-8.316 8.34zm4.56-6.236c-.25-.125-1.478-.73-1.708-.813-.23-.083-.397-.125-.564.125-.167.25-.646.813-.792.98-.146.166-.292.187-.542.062a6.93 6.93 0 0 1-2.012-1.242 7.64 7.64 0 0 1-1.392-1.733c-.146-.25-.015-.385.11-.51.112-.112.25-.292.375-.438.125-.146.167-.25.25-.417.083-.167.042-.313-.02-.438-.063-.125-.564-1.36-.773-1.863-.203-.49-.41-.423-.564-.431l-.48-.008c-.166 0-.437.062-.666.312-.23.25-.875.855-.875 2.084 0 1.23.896 2.418 1.021 2.585.125.166 1.764 2.694 4.274 3.777.597.258 1.064.412 1.428.528.6.191 1.146.164 1.578.1.481-.072 1.478-.604 1.687-1.188.209-.584.209-1.084.146-1.188-.062-.104-.229-.167-.479-.292z"/>
                                 </svg>
@@ -353,7 +353,7 @@
                             <button type="button"
                                     onclick="copyVendorReceipt(this)"
                                     data-receipt="{{ $waReceiptText }}"
-                                    class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#272A25] transition shadow-sm">
+                                    class="flex-1 md:flex-none justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#272A25] transition shadow-sm">
                                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -549,7 +549,7 @@
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Field FFA %</label>
                                 <input type="number" step="0.01" min="0" max="100" name="field_ffa_percent" value="{{ old('field_ffa_percent', $event->field_ffa_percent) }}"
@@ -562,7 +562,7 @@
                             </div>
                         </div>
 
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Vendor Payment *</label>
                                 <input type="number" step="0.01" min="0" max="1000000" name="payment_amount" value="{{ old('payment_amount', $event->payment_amount) }}" required
@@ -582,7 +582,7 @@
                             <label class="block text-[11px] font-bold text-[#5D5F5B] uppercase tracking-wider mb-1.5">
                                 Trip Logistics &amp; Cost Inputs
                             </label>
-                            <div class="grid grid-cols-3 gap-2">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <div>
                                     <label class="block text-[10px] text-[#7A7D78] mb-0.5">Dist (km)</label>
                                     <input type="number" step="0.1" min="0" max="10000" name="trip_distance_km" value="{{ old('trip_distance_km', $event->trip_distance_km) }}" placeholder="0.0"

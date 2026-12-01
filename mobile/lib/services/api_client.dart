@@ -11,32 +11,36 @@ class ApiUnauthorizedException implements Exception {
 }
 
 class ApiClient {
-  Dio _buildDio(String baseUrl, {String? token}) {
-    return Dio(
-      BaseOptions(
-        baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 30),
-        sendTimeout: const Duration(seconds: 60),
+  static final Dio _sharedDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      sendTimeout: const Duration(seconds: 60),
+      headers: const {'Accept': 'application/json'},
+    ),
+  );
+
+  Options _requestOptions({String? token}) => Options(
         headers: {
           'Accept': 'application/json',
           if (token != null) 'Authorization': 'Bearer $token',
         },
-      ),
-    );
-  }
+      );
 
   Future<Map<String, dynamic>> login({
     required String identifier,
     required String password,
   }) async {
     final baseUrl = await AppConfig.getBaseUrl();
-    final dio = _buildDio(baseUrl);
-    final response = await dio.post('/auth/login', data: {
-      'identifier': identifier,
-      'password': password,
-      'device_name': 'flutter-collector-app',
-    });
+    final response = await _sharedDio.post(
+      '$baseUrl/auth/login',
+      data: {
+        'identifier': identifier,
+        'password': password,
+        'device_name': 'flutter-collector-app',
+      },
+      options: _requestOptions(),
+    );
     return Map<String, dynamic>.from(response.data as Map);
   }
 
@@ -45,7 +49,7 @@ class ApiClient {
     if (token == null) return;
     final baseUrl = await AppConfig.getBaseUrl();
     try {
-      await _buildDio(baseUrl, token: token).post('/auth/logout');
+      await _sharedDio.post('$baseUrl/auth/logout', options: _requestOptions(token: token));
     } catch (_) {
       // Ignore network errors when logging out locally.
     }
@@ -64,7 +68,7 @@ class ApiClient {
     final baseUrl = await AppConfig.getBaseUrl();
 
     try {
-      final res = await _buildDio(baseUrl, token: token).get('/master-data');
+      final res = await _sharedDio.get('$baseUrl/master-data', options: _requestOptions(token: token));
       final data = Map<String, dynamic>.from(res.data as Map);
       final settings = data['settings'] is Map
           ? Map<String, dynamic>.from(data['settings'] as Map)
@@ -100,9 +104,10 @@ class ApiClient {
     final baseUrl = await AppConfig.getBaseUrl();
 
     try {
-      final res = await _buildDio(baseUrl, token: token).post(
-        '/trips/sync',
+      final res = await _sharedDio.post(
+        '$baseUrl/trips/sync',
         data: trip.toSyncPayload(),
+        options: _requestOptions(token: token),
       );
       return Map<String, dynamic>.from(res.data as Map);
     } on DioException catch (e) {
@@ -119,9 +124,10 @@ class ApiClient {
     final baseUrl = await AppConfig.getBaseUrl();
 
     try {
-      final res = await _buildDio(baseUrl, token: token).post(
-        '/collections/sync',
+      final res = await _sharedDio.post(
+        '$baseUrl/collections/sync',
         data: collection.toSyncPayload(),
+        options: _requestOptions(token: token),
       );
       return Map<String, dynamic>.from(res.data as Map);
     } on DioException catch (e) {
@@ -145,9 +151,10 @@ class ApiClient {
     });
 
     try {
-      await _buildDio(baseUrl, token: token).post(
-        '/collections/$clientEventUuid/photos',
+      await _sharedDio.post(
+        '$baseUrl/collections/$clientEventUuid/photos',
         data: formData,
+        options: _requestOptions(token: token),
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
@@ -163,7 +170,7 @@ class ApiClient {
     final baseUrl = await AppConfig.getBaseUrl();
 
     try {
-      final res = await _buildDio(baseUrl, token: token).get('/collections/my-history');
+      final res = await _sharedDio.get('$baseUrl/collections/my-history', options: _requestOptions(token: token));
       final data = Map<String, dynamic>.from(res.data as Map);
       return (data['events'] as List? ?? [])
           .map((e) => ServerCollectionSummary.fromApi(Map<String, dynamic>.from(e as Map)))

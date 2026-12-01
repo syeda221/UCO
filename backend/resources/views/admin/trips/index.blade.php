@@ -31,8 +31,8 @@
     </div>
 
     <form method="GET" action="{{ route('admin.trips.index') }}"
-          class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 flex flex-wrap gap-3 items-center shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
-        <select name="collector_id" class="px-4 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium">
+          class="bg-white rounded-[20px] sm:rounded-[22px] p-3.5 sm:p-4 border border-[#E6E7E3] mb-6 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2.5 sm:gap-3 items-center shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
+        <select name="collector_id" class="w-full lg:w-auto px-4 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium">
             <option value="">All Collectors</option>
             @foreach($collectors as $c)
                 <option value="{{ $c->id }}" @selected((string) request('collector_id') === (string) $c->id)>{{ $c->name }}</option>
@@ -41,18 +41,20 @@
 
         <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F3]">
             <span class="text-[11px] font-semibold text-[#7A7D78]">From</span>
-            <input type="date" name="date_from" value="{{ request('date_from') }}" class="bg-transparent text-xs focus:outline-none">
+            <input type="date" name="date_from" value="{{ request('date_from') }}" class="w-full bg-transparent text-xs focus:outline-none min-w-0">
         </div>
 
         <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F5F5F3]">
             <span class="text-[11px] font-semibold text-[#7A7D78]">To</span>
-            <input type="date" name="date_to" value="{{ request('date_to') }}" class="bg-transparent text-xs focus:outline-none">
+            <input type="date" name="date_to" value="{{ request('date_to') }}" class="w-full bg-transparent text-xs focus:outline-none min-w-0">
         </div>
 
-        <button type="submit" class="px-5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95">Filter</button>
-        @if(request()->hasAny(['collector_id', 'date_from', 'date_to']))
-            <a href="{{ route('admin.trips.index') }}" class="text-xs font-bold text-[#5D5F5B] underline">Reset</a>
-        @endif
+        <div class="flex items-center gap-2 sm:col-span-2 lg:col-span-1 justify-end">
+            <button type="submit" class="px-5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95 flex-1 sm:flex-none">Filter</button>
+            @if(request()->hasAny(['collector_id', 'date_from', 'date_to']))
+                <a href="{{ route('admin.trips.index') }}" class="text-xs font-bold text-[#5D5F5B] underline px-2">Reset</a>
+            @endif
+        </div>
     </form>
 
     <x-admin.panel>
@@ -61,7 +63,62 @@
                 No daily trips logged yet. Trips auto-create when collectors sync collections or log daily trip costs from the app.
             </div>
         @else
-            <div class="overflow-x-auto">
+            <div class="md:hidden space-y-3">
+                @foreach($trips as $trip)
+                    @php
+                        $liters = (float) ($trip->total_liters ?? 0);
+                        $costPerLiter = $liters > 0 ? (($trip->fuel_trip_cost + $trip->collector_pay) / $liters) : 0;
+                    @endphp
+                    <div class="rounded-2xl border border-[#E6E7E3] bg-[#FAFBF9] p-4 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="font-mono text-xs font-bold text-[#5D5F5B]">{{ $trip->trip_date?->format('d M Y') }}</div>
+                                <div class="font-display font-bold text-base text-[#141513] truncate">{{ $trip->collector?->name ?? 'Unknown' }}</div>
+                                @if($trip->collector?->assigned_area)
+                                    <div class="text-[11px] text-[#7A7D78]">{{ $trip->collector->assigned_area }}</div>
+                                @endif
+                            </div>
+                            <div class="text-right shrink-0">
+                                @if($liters > 0)
+                                    <span class="px-2.5 py-1 rounded-full bg-[#B6F500]/45 font-mono text-xs font-bold text-[#141513]">
+                                        {{ number_format($costPerLiter, 2) }}/L
+                                    </span>
+                                @else
+                                    <span class="text-xs text-[#7A7D78]">&mdash;</span>
+                                @endif
+                                <div class="text-[11px] text-[#5D5F5B] mt-1">{{ $trip->effective_events_count }} pickups &bull; {{ number_format($liters, 1) }} L</div>
+                            </div>
+                        </div>
+
+                        <form method="POST" action="{{ route('admin.trips.update', $trip) }}" class="space-y-2.5 pt-2 border-t border-[#EBECE8]">
+                            @csrf
+                            @method('PUT')
+                            <div class="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-bold uppercase text-[#7A7D78] mb-1">Dist (km)</label>
+                                    <input type="number" step="0.1" min="0" name="total_distance_km" value="{{ $trip->total_distance_km }}"
+                                           class="w-full px-2.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold uppercase text-[#7A7D78] mb-1">Fuel Cost</label>
+                                    <input type="number" step="0.01" min="0" name="fuel_trip_cost" value="{{ $trip->fuel_trip_cost }}"
+                                           class="w-full px-2.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold uppercase text-[#7A7D78] mb-1">Col. Pay</label>
+                                    <input type="number" step="0.01" min="0" name="collector_pay" value="{{ $trip->collector_pay }}"
+                                           class="w-full px-2.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold hover:opacity-90 cursor-pointer">
+                                Save Trip Costs
+                            </button>
+                        </form>
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="hidden md:block overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-[11px] uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
                         <tr>

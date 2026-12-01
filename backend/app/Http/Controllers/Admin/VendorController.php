@@ -538,7 +538,7 @@ class VendorController extends Controller
     }
 
     /**
-     * Builds non-blocking operational warnings (duplicate vendor name, outside Ghana GPS).
+     * Builds non-blocking operational warnings (duplicate vendor name).
      *
      * @return array<int, string>
      */
@@ -553,12 +553,6 @@ class VendorController extends Controller
 
         if ($duplicateExists) {
             $warnings[] = "Duplicate name notice: another vendor named \"{$vendor->name}\" already exists.";
-        }
-
-        $lat = (float) $vendor->gps_lat;
-        $lng = (float) $vendor->gps_lng;
-        if ($lat < 4.5 || $lat > 11.2 || $lng < -3.3 || $lng > 1.3) {
-            $warnings[] = "GPS coordinates ({$lat}, {$lng}) appear outside Ghana bounding box — verify pin accuracy.";
         }
 
         return $warnings;

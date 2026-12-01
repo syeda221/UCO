@@ -18,7 +18,7 @@
 
 @section('content')
     @if($isEdit && $profileStats)
-        <div class="max-w-4xl bg-[#1A1C19] text-white rounded-[24px] p-6 mb-6 shadow-md">
+        <div class="max-w-4xl bg-[#1A1C19] text-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 mb-6 shadow-md">
             <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
                 <div class="flex items-center gap-3">
                     <div class="w-11 h-11 rounded-2xl bg-[#B6F500] text-[#141513] font-display font-extrabold text-sm flex items-center justify-center shrink-0">
@@ -194,13 +194,13 @@
                 </div>
             </div>
 
-            <div class="pt-2 flex flex-wrap items-center justify-end gap-3">
+            <div class="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3">
                 <a href="{{ route('admin.collectors.index') }}"
-                   class="px-5 py-2.5 rounded-full bg-[#F5F5F3] text-[#141513] text-xs font-bold hover:bg-[#E6E7E3] transition">
+                   class="w-full sm:w-auto text-center px-5 py-2.5 rounded-full bg-[#F5F5F3] text-[#141513] text-xs font-bold hover:bg-[#E6E7E3] transition">
                     Cancel
                 </a>
                 <button type="submit"
-                        class="px-6 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition flex items-center gap-2 shadow-sm">
+                        class="w-full sm:w-auto justify-center px-6 py-2.5 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold hover:brightness-95 transition flex items-center gap-2 shadow-sm">
                     <span>{{ $isEdit ? 'Save Collector Updates' : '+ Create Collector Account' }}</span>
                 </button>
             </div>

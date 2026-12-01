@@ -470,12 +470,18 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
         await LocalDatabase.instance.insertCollectionWithPhotos(collection, photos);
         await LocalDatabase.instance.markContainerCollectedLocally(_selectedContainer!.id);
 
-        if (SyncEngine.instance.isOnline) {
+        await SyncEngine.instance.enqueueImmediateSync();
+        final online = SyncEngine.instance.isOnline;
+        if (online) {
           SyncEngine.instance.syncAllPending();
         }
 
         if (!mounted) return;
-        _showMsg('Collection saved to offline queue.');
+        _showMsg(
+          online
+              ? 'Collection saved — syncing in background...'
+              : 'Collection saved offline — will auto-sync when online.',
+        );
         Navigator.of(context).pop(true);
       } catch (e) {
         _showMsg('Failed to save: $e');

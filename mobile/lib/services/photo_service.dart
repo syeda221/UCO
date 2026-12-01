@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
@@ -44,9 +45,9 @@ class PhotoService {
     final compressed = await FlutterImageCompress.compressAndGetFile(
       picked.path,
       targetPath,
-      minWidth: 1280,
-      minHeight: 1280,
-      quality: 75,
+      minWidth: 1024,
+      minHeight: 1024,
+      quality: 70,
     );
 
     final finalFile = File(compressed?.path ?? picked.path);
@@ -55,7 +56,7 @@ class PhotoService {
     }
 
     final savedBytes = await File(targetPath).readAsBytes();
-    final digest = sha256.convert(savedBytes).toString();
+    final digest = await Isolate.run(() => sha256.convert(savedBytes).toString());
 
     return CapturedPhoto(
       localPath: targetPath,

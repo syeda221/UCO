@@ -604,7 +604,7 @@ class AdminConsoleTest extends TestCase
             'contact_phones' => ['+233240111222', '+233240333444'],
         ])
             ->assertRedirect(route('admin.vendors.index'))
-            ->assertSessionHas('warning');
+            ->assertSessionMissing('warning');
 
         $vendor = Vendor::where('vendor_code', 'VND-701')->firstOrFail();
         $this->assertEquals('+233240333444', $vendor->primaryContact()['phone']);

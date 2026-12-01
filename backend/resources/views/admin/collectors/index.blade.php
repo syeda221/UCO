@@ -53,8 +53,8 @@
     </div>
 
     <!-- Search & Filters -->
-    <form method="GET" action="{{ route('admin.collectors.index') }}" class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 flex flex-wrap gap-3 items-center shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
-        <div class="relative flex-1 min-w-[230px]">
+    <form method="GET" action="{{ route('admin.collectors.index') }}" class="bg-white rounded-[20px] sm:rounded-[22px] p-3.5 sm:p-4 border border-[#E6E7E3] mb-6 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap gap-2.5 sm:gap-3 items-center shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
+        <div class="relative w-full sm:col-span-2 lg:flex-1 lg:min-w-[220px]">
             <svg class="w-4 h-4 text-[#7A7D78] absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
             </svg>
@@ -63,7 +63,7 @@
         </div>
 
         @if($areaZones->isNotEmpty())
-            <select name="assigned_area" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+            <select name="assigned_area" class="w-full lg:w-auto px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
                 <option value="">All Assigned Areas</option>
                 @foreach($areaZones as $zone)
                     <option value="{{ $zone }}" @selected(request('assigned_area') === $zone)>{{ $zone }}</option>
@@ -71,19 +71,21 @@
             </select>
         @endif
 
-        <select name="status" class="px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
+        <select name="status" class="w-full lg:w-auto px-3.5 py-2 rounded-full bg-[#F5F5F3] text-xs font-medium focus:outline-none">
             <option value="">All Statuses</option>
             <option value="active" @selected(request('status') === 'active')>Active Only</option>
             <option value="inactive" @selected(request('status') === 'inactive')>Deactivated Only</option>
         </select>
 
-        <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95">
-            <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
-            <span>Filter</span>
-        </button>
-        @if(request()->hasAny(['search', 'assigned_area', 'status']))
-            <a href="{{ route('admin.collectors.index') }}" class="text-xs font-bold text-[#5D5F5B] underline">Reset</a>
-        @endif
+        <div class="flex items-center gap-2 sm:col-span-2 lg:col-span-1 justify-end">
+            <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95 flex-1 sm:flex-none">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
+                <span>Filter</span>
+            </button>
+            @if(request()->hasAny(['search', 'assigned_area', 'status']))
+                <a href="{{ route('admin.collectors.index') }}" class="text-xs font-bold text-[#5D5F5B] underline px-2">Reset</a>
+            @endif
+        </div>
     </form>
 
     <!-- Collectors Directory -->
@@ -93,7 +95,65 @@
                 No collectors created yet. Click "+ Add Collector" above to create a field collector account.
             </div>
         @else
-            <div class="overflow-x-auto">
+            <div class="md:hidden space-y-3">
+                @foreach($collectors as $col)
+                    @php $liters = (float) ($col->collection_events_sum_volume_liters ?? 0); @endphp
+                    <div class="rounded-2xl border border-[#E6E7E3] bg-[#FAFBF9] p-4 space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-10 h-10 rounded-xl bg-[#1A1C19] text-[#B6F500] font-display font-bold text-xs flex items-center justify-center shrink-0">
+                                    {{ strtoupper(substr($col->name, 0, 2)) }}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-display font-bold text-base text-[#141513] truncate">{{ $col->name }}</div>
+                                    <div class="text-[11px] font-mono text-[#7A7D78]">{{ $col->collector_id_number ?: 'ID Not Set' }}</div>
+                                </div>
+                            </div>
+                            <div class="shrink-0">
+                                @if($col->is_active)
+                                    <x-admin.badge tone="volt" :dot="true">Active</x-admin.badge>
+                                @else
+                                    <x-admin.badge tone="red">Deactivated</x-admin.badge>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2.5 text-xs bg-white rounded-xl p-3 border border-[#EBECE8]">
+                            <div class="min-w-0">
+                                <div class="text-[10px] font-bold uppercase text-[#7A7D78]">Contact</div>
+                                <div class="font-semibold text-[#141513] truncate">{{ $col->phone }}</div>
+                                <div class="text-[11px] text-[#7A7D78] truncate">{{ $col->email }}</div>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="text-[10px] font-bold uppercase text-[#7A7D78]">Route &amp; Vehicle</div>
+                                <div class="font-semibold text-[#141513] truncate">{{ $col->assigned_area ?: 'No area assigned' }}</div>
+                                <div class="text-[11px] text-[#7A7D78] truncate">{{ $col->vehicle_details ?: 'No vehicle' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold uppercase text-[#7A7D78]">Pickups</div>
+                                <div class="font-bold text-[#141513]">{{ $col->collection_events_count }} ({{ number_format($liters, 1) }} L)</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] font-bold uppercase text-[#7A7D78]">Last Sync</div>
+                                <div class="font-semibold text-[#141513]">{{ $col->last_synced_at ? $col->last_synced_at->diffForHumans() : 'Never' }}</div>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 text-xs font-bold">
+                            <a href="{{ route('admin.collectors.edit', $col) }}"
+                               class="flex-1 text-center px-3 py-2 rounded-full bg-[#1A1C19] text-white hover:bg-[#B6F500] hover:text-[#141513] transition">
+                                Edit Account
+                            </a>
+                            <a href="{{ route('admin.events.index', ['collector_id' => $col->id]) }}"
+                               class="flex-1 text-center px-3 py-2 rounded-full bg-white border border-[#E6E7E3] text-[#141513] hover:bg-[#E6E7E3] transition">
+                                View Pickups
+                            </a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="hidden md:block overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-xs uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
                         <tr>

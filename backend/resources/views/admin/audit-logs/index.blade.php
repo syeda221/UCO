@@ -40,10 +40,13 @@
     </div>
 
     <!-- Filter Bar -->
+    @php
+        $hasAdvancedAuditFilter = request()->hasAny(['action', 'entity_type', 'actor_user_id', 'date_from', 'date_to']);
+    @endphp
     <form method="GET" action="{{ route('admin.audit-logs.index') }}"
-          class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 space-y-3 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
-        <div class="flex flex-wrap gap-3 items-center">
-            <div class="relative flex-1 min-w-[220px]">
+          class="bg-white rounded-[20px] sm:rounded-[22px] p-3.5 sm:p-4 border border-[#E6E7E3] mb-6 space-y-3 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
+        <div class="flex flex-wrap gap-2.5 sm:gap-3 items-center">
+            <div class="relative w-full sm:flex-1 sm:min-w-[220px]">
                 <svg class="w-4 h-4 text-[#7A7D78] absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                     <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
@@ -52,18 +55,25 @@
                        class="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#F5F5F3] border border-transparent focus:border-[#B6F500] focus:bg-white text-xs focus:outline-none transition">
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
-                <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95 transition">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
-                    <span>Filter Trail</span>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('audit-filters-grid').classList.toggle('hidden'); document.getElementById('audit-filters-grid').classList.toggle('grid');"
+                        class="md:hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F5F5F3] text-[#141513] text-xs font-bold border border-[#E6E7E3]">
+                    <span>{{ $hasAdvancedAuditFilter ? 'Filters (Active)' : 'More Filters' }}</span>
                 </button>
-                @if(request()->hasAny(['search', 'action', 'entity_type', 'actor_user_id', 'date_from', 'date_to']))
-                    <a href="{{ route('admin.audit-logs.index') }}" class="px-3 py-2 text-xs font-bold text-[#5D5F5B] hover:text-[#141513] underline">Reset</a>
-                @endif
+                <div class="flex items-center gap-2 ml-auto sm:ml-0">
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95 transition">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
+                        <span>Filter Trail</span>
+                    </button>
+                    @if(request()->hasAny(['search', 'action', 'entity_type', 'actor_user_id', 'date_from', 'date_to']))
+                        <a href="{{ route('admin.audit-logs.index') }}" class="px-2.5 py-2 text-xs font-bold text-[#5D5F5B] hover:text-[#141513] underline">Reset</a>
+                    @endif
+                </div>
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 pt-2.5 border-t border-[#F0F1EE]">
+        <div id="audit-filters-grid" class="{{ $hasAdvancedAuditFilter ? 'grid' : 'hidden md:grid' }} grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2.5 border-t border-[#F0F1EE]">
             <select name="action" class="w-full px-3 py-2 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70 text-xs font-medium focus:outline-none">
                 <option value="">All Actions</option>
                 @foreach($actions as $act)
@@ -106,7 +116,66 @@
                 No audit events matched your current filters.
             </div>
         @else
-            <div class="overflow-x-auto">
+            <div class="md:hidden space-y-3">
+                @foreach($logs as $log)
+                    @php
+                        $entityUrl = match ($log->entity_type) {
+                            'collection_event' => $log->entity_id ? route('admin.events.show', $log->entity_id) : null,
+                            'vendor' => $log->entity_id ? route('admin.vendors.edit', $log->entity_id) : null,
+                            'container' => $log->entity_id ? route('admin.containers.edit', $log->entity_id) : null,
+                            'user' => ($log->entity_id && in_array($log->entity_id, $collectorIds, true))
+                                ? route('admin.collectors.edit', $log->entity_id)
+                                : null,
+                            default => null,
+                        };
+                        $tone = match (true) {
+                            str_contains($log->action, 'corrected') => 'amber',
+                            str_contains($log->action, 'created'), str_contains($log->action, 'synced'), str_contains($log->action, 'uploaded') => 'volt',
+                            str_contains($log->action, 'expired') => 'red',
+                            default => 'neutral',
+                        };
+                    @endphp
+                    <div class="rounded-2xl border border-[#E6E7E3] bg-[#FAFBF9] p-4 space-y-2.5 text-xs">
+                        <div class="flex items-start justify-between gap-2">
+                            <x-admin.badge :tone="$tone">{{ str_replace('_', ' ', strtoupper($log->action)) }}</x-admin.badge>
+                            <span class="font-mono text-[11px] text-[#7A7D78]">{{ $log->created_at?->format('d M Y, H:i:s') }}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <span class="font-bold text-[#141513]">{{ $log->actor?->name ?? 'System' }}</span>
+                                @if($log->actor?->role)
+                                    <span class="text-[10px] uppercase font-bold text-[#7A7D78] ml-1">({{ $log->actor->role }})</span>
+                                @endif
+                            </div>
+                            <div class="font-semibold capitalize text-[#5D5F5B]">
+                                {{ str_replace('_', ' ', $log->entity_type) }}
+                                @if($log->entity_id)
+                                    @if($entityUrl)
+                                        <a href="{{ $entityUrl }}" class="font-mono font-bold text-[#4B6700] underline ml-1">#{{ $log->entity_id }} &rarr;</a>
+                                    @else
+                                        <span class="font-mono ml-1">#{{ $log->entity_id }}</span>
+                                    @endif
+                                @endif
+                            </div>
+                        </div>
+                        @if(!empty($log->metadata_json))
+                            <div class="flex flex-wrap gap-1.5 pt-1">
+                                @foreach($log->metadata_json as $k => $v)
+                                    <span class="inline-block px-2 py-0.5 rounded-md bg-white border border-[#E6E7E3] font-mono text-[10px] text-[#141513] break-all">
+                                        <span class="text-[#7A7D78]">{{ $k }}:</span>
+                                        {{ is_bool($v) ? ($v ? 'true' : 'false') : (is_array($v) ? json_encode($v) : $v) }}
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
+                        @if($log->ip_address)
+                            <div class="font-mono text-[10px] text-[#7A7D78] pt-0.5">IP: {{ $log->ip_address }}</div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="hidden md:block overflow-x-auto">
                 <table class="w-full text-left text-xs">
                     <thead class="uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
                         <tr>

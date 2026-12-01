@@ -51,10 +51,13 @@
     </div>
 
     <!-- Search & Balanced Full Scope Filters -->
+    @php
+        $hasAdvancedEventFilter = request()->hasAny(['vendor_id', 'collector_id', 'device', 'flag', 'date_from', 'date_to']);
+    @endphp
     <form method="GET" action="{{ route('admin.events.index') }}"
-          class="bg-white rounded-[22px] p-4 border border-[#E6E7E3] mb-6 space-y-3 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
-        <div class="flex flex-wrap gap-3 items-center">
-            <div class="relative flex-1 min-w-[240px]">
+          class="bg-white rounded-[20px] sm:rounded-[22px] p-3.5 sm:p-4 border border-[#E6E7E3] mb-6 space-y-3 shadow-[0_2px_12px_rgba(26,28,25,0.03)]">
+        <div class="flex flex-wrap gap-2.5 sm:gap-3 items-center">
+            <div class="relative w-full sm:flex-1 sm:min-w-[220px]">
                 <svg class="w-4 h-4 text-[#7A7D78] absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                     <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
                 </svg>
@@ -63,18 +66,25 @@
                        class="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#F5F5F3] border border-transparent focus:border-[#B6F500] focus:bg-white text-xs focus:outline-none transition">
             </div>
 
-            <div class="flex items-center gap-2.5 shrink-0">
-                <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95 transition">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
-                    <span>Apply Filters</span>
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-between sm:justify-end shrink-0">
+                <button type="button"
+                        onclick="document.getElementById('event-filters-grid').classList.toggle('hidden'); document.getElementById('event-filters-grid').classList.toggle('grid');"
+                        class="md:hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F5F5F3] text-[#141513] text-xs font-bold border border-[#E6E7E3]">
+                    <span>{{ $hasAdvancedEventFilter ? 'Filters (Active)' : 'More Filters' }}</span>
                 </button>
-                @if(request()->hasAny(['search', 'vendor_id', 'collector_id', 'device', 'flag', 'date_from', 'date_to']))
-                    <a href="{{ route('admin.events.index') }}" class="px-3 py-2 text-xs font-bold text-[#5D5F5B] hover:text-[#141513] underline">Reset</a>
-                @endif
+                <div class="flex items-center gap-2 ml-auto sm:ml-0">
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:opacity-95 transition">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
+                        <span>Apply Filters</span>
+                    </button>
+                    @if(request()->hasAny(['search', 'vendor_id', 'collector_id', 'device', 'flag', 'date_from', 'date_to']))
+                        <a href="{{ route('admin.events.index') }}" class="px-2.5 py-2 text-xs font-bold text-[#5D5F5B] hover:text-[#141513] underline">Reset</a>
+                    @endif
+                </div>
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 pt-2.5 border-t border-[#F0F1EE]">
+        <div id="event-filters-grid" class="{{ $hasAdvancedEventFilter ? 'grid' : 'hidden md:grid' }} grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2.5 border-t border-[#F0F1EE]">
             <select name="vendor_id" class="w-full px-3 py-2 rounded-full bg-[#F5F5F3] border border-[#E6E7E3]/70 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
                 <option value="">All Vendors</option>
                 @foreach($vendors as $v)
@@ -137,15 +147,97 @@
                 No collection events recorded yet. Events synced from the Collector App will appear here.
             </div>
         @else
-            <div class="overflow-x-auto">
+            @php
+                $currentSort = request('sort', 'collected_at');
+                $currentDir = strtolower((string) request('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
+                $nextTimeDir = ($currentSort === 'collected_at' && $currentDir === 'desc') ? 'asc' : 'desc';
+                $nextVolDir = ($currentSort === 'volume_liters' && $currentDir === 'desc') ? 'asc' : 'desc';
+            @endphp
+
+            <div class="md:hidden space-y-3">
+                <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#F0F1EE]">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#7A7D78]">Sort By</span>
+                    <div class="flex items-center gap-2">
+                        <a href="{{ route('admin.events.index', array_merge(request()->query(), ['sort' => 'collected_at', 'dir' => $nextTimeDir])) }}"
+                           class="px-3 py-1 rounded-full text-xs font-bold {{ $currentSort === 'collected_at' ? 'bg-[#1A1C19] text-[#B6F500]' : 'bg-[#F5F5F3] text-[#141513]' }}">
+                            Date {{ $currentSort === 'collected_at' ? ($currentDir === 'asc' ? '▲' : '▼') : '' }}
+                        </a>
+                        <a href="{{ route('admin.events.index', array_merge(request()->query(), ['sort' => 'volume_liters', 'dir' => $nextVolDir])) }}"
+                           class="px-3 py-1 rounded-full text-xs font-bold {{ $currentSort === 'volume_liters' ? 'bg-[#1A1C19] text-[#B6F500]' : 'bg-[#F5F5F3] text-[#141513]' }}">
+                            Volume {{ $currentSort === 'volume_liters' ? ($currentDir === 'asc' ? '▲' : '▼') : '' }}
+                        </a>
+                    </div>
+                </div>
+
+                @foreach($events as $evt)
+                    <div class="rounded-2xl border border-[#E6E7E3] bg-[#FAFBF9] p-4 space-y-3 {{ $evt->supersededBy ? 'opacity-65' : '' }}">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-mono text-xs font-bold text-[#141513]">#{{ $evt->id }}</span>
+                                    <span class="font-mono text-[10px] text-[#7A7D78] bg-white px-1.5 py-0.5 rounded border border-[#E6E7E3]">{{ substr($evt->client_event_uuid, 0, 8) }}</span>
+                                    <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-[#1A1C19] text-[#B6F500]">{{ $evt->container?->qr_code }}</span>
+                                </div>
+                                <div class="font-display font-bold text-sm text-[#141513] mt-1 truncate">{{ $evt->vendor?->name }}</div>
+                                <div class="text-[11px] text-[#7A7D78]">
+                                    {{ $evt->collector?->name ?? 'Collector' }} &bull; {{ $evt->collected_at?->format('d M Y, H:i') }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 text-xs bg-white rounded-xl p-2.5 border border-[#EBECE8]">
+                            <div>
+                                <div class="text-[10px] uppercase font-bold text-[#7A7D78]">Volume</div>
+                                <div class="font-bold text-[#141513]">{{ number_format($evt->volume_liters, 1) }} L</div>
+                                <div class="text-[10px] text-[#7A7D78]">~{{ number_format($evt->computedKg(), 1) }} kg</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] uppercase font-bold text-[#7A7D78]">FFA / Test</div>
+                                <div class="font-bold text-[#141513]">{{ $evt->field_ffa_percent !== null ? $evt->field_ffa_percent . '%' : 'N/A' }}</div>
+                                <div class="text-[10px] text-[#7A7D78] truncate">{{ str_replace('_', ' ', $evt->field_device_type) }}</div>
+                            </div>
+                            <div>
+                                <div class="text-[10px] uppercase font-bold text-[#7A7D78]">Payout</div>
+                                <div class="font-bold text-[#141513]">{{ number_format($evt->payment_amount, 2) }}</div>
+                                <div class="text-[10px] font-bold uppercase text-[#7A7D78]">{{ $evt->payment_method }}</div>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            @if($evt->supersededBy)
+                                <x-admin.badge tone="neutral">Superseded</x-admin.badge>
+                            @elseif($evt->supersedes_event_id)
+                                <x-admin.badge tone="dark">Correction</x-admin.badge>
+                            @endif
+                            @if($evt->gps_mismatch_flag)
+                                <x-admin.badge tone="amber">GPS {{ number_format($evt->gps_distance_meters ?? 0, 0) }}m</x-admin.badge>
+                            @endif
+                            @if($evt->weighbridge_mismatch_flag)
+                                <x-admin.badge tone="red">Weighbridge &gt;5%</x-admin.badge>
+                            @endif
+                            @if($evt->volume_above_expected_flag)
+                                <x-admin.badge tone="amber">Over Expected</x-admin.badge>
+                            @endif
+                            @if($evt->confirmation?->status === 'disputed')
+                                <x-admin.badge tone="red" :dot="true">Disputed</x-admin.badge>
+                            @elseif($evt->confirmation?->status === 'confirmed')
+                                <x-admin.badge tone="volt-soft" :dot="true">Confirmed</x-admin.badge>
+                            @elseif($evt->confirmation?->status === 'pending')
+                                <x-admin.badge tone="neutral">Awaiting Reply</x-admin.badge>
+                            @endif
+                        </div>
+
+                        <a href="{{ route('admin.events.show', $evt) }}"
+                           class="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">
+                            <span>Inspect Full Record &amp; Photos ({{ $evt->photos->count() }})</span>
+                        </a>
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="hidden md:block overflow-x-auto">
                 <table class="w-full text-left text-sm">
                     <thead class="text-[11px] uppercase tracking-wider text-[#7A7D78] bg-[#F5F5F3]">
-                        @php
-                            $currentSort = request('sort', 'collected_at');
-                            $currentDir = strtolower((string) request('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
-                            $nextTimeDir = ($currentSort === 'collected_at' && $currentDir === 'desc') ? 'asc' : 'desc';
-                            $nextVolDir = ($currentSort === 'volume_liters' && $currentDir === 'desc') ? 'asc' : 'desc';
-                        @endphp
                         <tr>
                             <th class="py-3 px-3 rounded-l-xl whitespace-nowrap">
                                 <a href="{{ route('admin.events.index', array_merge(request()->query(), ['sort' => 'collected_at', 'dir' => $nextTimeDir])) }}"

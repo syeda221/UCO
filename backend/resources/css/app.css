@@ -14,12 +14,23 @@
     --color-muted-ink: #7A7D78;
 }
 
+html,
 body {
     background-color: #F5F5F3;
     color: #141513;
     font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+    overflow-x: hidden;
 }
 
 .font-display {
     font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Keep Laravel Tailwind pagination clean and wrap-safe on small viewports */
+nav[role="navigation"] {
+    width: 100%;
+}
+nav[role="navigation"] > div:last-child {
+    flex-wrap: wrap;
+    gap: 0.5rem;
 }

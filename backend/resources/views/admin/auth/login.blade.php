@@ -11,27 +11,27 @@
 </head>
 <body class="bg-[#F9F9F7] text-[#141513] min-h-screen flex flex-col justify-between antialiased selection:bg-[#B6F500] selection:text-[#141513]">
     <!-- Minimal Top Header -->
-    <header class="w-full max-w-[1280px] mx-auto px-6 sm:px-10 pt-6 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-[#1A1C19] flex items-center justify-center shadow-sm">
+    <header class="w-full max-w-[1280px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-[#1A1C19] flex items-center justify-center shadow-sm shrink-0">
                 <span class="w-2.5 h-2.5 rounded-full bg-[#B6F500] shadow-[0_0_8px_#B6F500]"></span>
             </div>
-            <div>
-                <div class="font-display font-extrabold text-sm tracking-tight text-[#141513] uppercase">UCO Trace</div>
-                <div class="text-[11px] font-semibold text-[#7A7D78] -mt-0.5">Traceability &amp; Operations</div>
+            <div class="min-w-0">
+                <div class="font-display font-extrabold text-sm tracking-tight text-[#141513] uppercase truncate">UCO Trace</div>
+                <div class="text-[11px] font-semibold text-[#7A7D78] -mt-0.5 truncate">Traceability &amp; Operations</div>
             </div>
         </div>
-        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E7E3] text-xs font-semibold text-[#5D5F5B] shadow-[0_1px_8px_rgba(0,0,0,0.02)]">
+        <div class="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1.5 rounded-full bg-white border border-[#E6E7E3] text-[11px] sm:text-xs font-semibold text-[#5D5F5B] shadow-[0_1px_8px_rgba(0,0,0,0.02)] shrink-0">
             <span class="w-2 h-2 rounded-full bg-[#B6F500]"></span>
-            <span>ISCC Secured Gateway</span>
+            <span>ISCC Secured</span>
         </div>
     </header>
 
     <!-- Main Split Authentication Card (Stitch Design) -->
-    <main class="w-full max-w-[1280px] mx-auto px-6 sm:px-10 py-8 flex-1 flex items-center justify-center">
-        <div class="w-full max-w-[1060px] min-h-[600px] bg-white rounded-[28px] shadow-[0_24px_60px_-15px_rgba(26,28,25,0.14)] border border-[#E6E7E3] grid grid-cols-12 overflow-hidden relative">
-            <!-- Left Matte Obsidian Panel with Subtle Topographic / Route Network Watermark -->
-            <div class="col-span-12 lg:col-span-5 bg-[#1A1C19] text-white p-8 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+    <main class="w-full max-w-[1280px] mx-auto px-4 sm:px-10 py-5 sm:py-8 flex-1 flex items-center justify-center">
+        <div class="w-full max-w-[1060px] lg:min-h-[600px] bg-white rounded-[22px] sm:rounded-[28px] shadow-[0_24px_60px_-15px_rgba(26,28,25,0.14)] border border-[#E6E7E3] grid grid-cols-12 overflow-hidden relative">
+            <!-- Left Matte Obsidian Panel (below form on mobile so Sign In appears immediately) -->
+            <div class="order-2 lg:order-1 col-span-12 lg:col-span-5 bg-[#1A1C19] text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
                 <!-- Subtle Route Network & Contour Background Graphic -->
                 <div class="absolute inset-0 pointer-events-none opacity-35">
                     <svg class="w-full h-full object-cover" fill="none" viewBox="0 0 500 700" xmlns="http://www.w3.org/2000/svg">
@@ -114,7 +114,7 @@
             </div>
 
             <!-- Right Login Form Panel -->
-            <div class="col-span-12 lg:col-span-7 bg-white p-8 sm:p-14 flex flex-col justify-center">
+            <div class="order-1 lg:order-2 col-span-12 lg:col-span-7 bg-white p-6 sm:p-10 lg:p-14 flex flex-col justify-center">
                 <div class="flex items-center justify-between mb-6">
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#B6F500]/20 text-xs font-bold text-[#141513]">
                         <span class="w-2 h-2 rounded-full bg-[#1A1C19]"></span>

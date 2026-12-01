@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 import '../core/config.dart';
 import 'api_client.dart';
@@ -14,10 +14,17 @@ const String ucoBackgroundSyncTask = 'uco_periodic_offline_sync';
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   Workmanager().executeTask((task, inputData) async {
+    WidgetsFlutterBinding.ensureInitialized();
     if (task == ucoBackgroundSyncTask) {
-      final token = await AppConfig.getToken();
-      if (token == null) return true;
-      await SyncEngine.instance.syncAllPending();
+      try {
+        final token = await AppConfig.getToken();
+        if (token == null || token.isEmpty) return true;
+        final res = await SyncEngine.instance.syncAllPending();
+        if (res.authError != null) return true;
+        return res.failedEvents == 0;
+      } catch (_) {
+        return false;
+      }
     }
     return true;
   });
@@ -60,9 +67,7 @@ class SyncEngine extends ChangeNotifier {
   String? get authBlockedMessage => _authBlockedMessage;
 
   Future<void> initMonitoring() async {
-    final initial = await Connectivity().checkConnectivity();
-    _isOnline = !initial.contains(ConnectivityResult.none);
-    notifyListeners();
+    await checkConnectivityAndSync();
 
     _connSub?.cancel();
     _connSub = Connectivity().onConnectivityChanged.listen((results) {
@@ -77,6 +82,48 @@ class SyncEngine extends ChangeNotifier {
     });
   }
 
+  Future<void> checkConnectivityAndSync() async {
+    try {
+      final initial = await Connectivity().checkConnectivity();
+      final online = !initial.contains(ConnectivityResult.none);
+      final changed = _isOnline != online;
+      _isOnline = online;
+      if (changed) notifyListeners();
+      if (online) {
+        await syncIfPending();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> syncIfPending() async {
+    if (_isSyncing || !_isOnline) return;
+    try {
+      final collectorId = await _collectorIdProvider();
+      final pending = await _db.getCollections(onlyPending: true, collectorId: collectorId);
+      final pendingTrips = await _db.getPendingTrips(collectorId: collectorId);
+      if (pending.isNotEmpty || pendingTrips.isNotEmpty) {
+        await syncAllPending();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> enqueueImmediateSync() async {
+    try {
+      await Workmanager().registerOneOffTask(
+        'uco_immediate_sync',
+        ucoBackgroundSyncTask,
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingWorkPolicy.replace,
+        backoffPolicy: BackoffPolicy.exponential,
+        backoffPolicyDelay: const Duration(seconds: 30),
+        expedited: true,
+        outOfQuotaPolicy: OutOfQuotaPolicy.runAsNonExpeditedWorkRequest,
+      );
+    } catch (_) {
+      // Safe no-op in unit tests where Workmanager plugin isn't registered.
+    }
+  }
+
   Future<void> registerBackgroundWorker() async {
     await Workmanager().initialize(callbackDispatcher);
     await Workmanager().registerPeriodicTask(
@@ -84,6 +131,8 @@ class SyncEngine extends ChangeNotifier {
       ucoBackgroundSyncTask,
       frequency: const Duration(minutes: 15),
       constraints: Constraints(networkType: NetworkType.connected),
+      backoffPolicy: BackoffPolicy.exponential,
+      backoffPolicyDelay: const Duration(seconds: 30),
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
   }
@@ -162,33 +211,40 @@ class SyncEngine extends ChangeNotifier {
             );
           }
 
-          // Step 2: Upload each pending/failed photo individually.
+          // Step 2: Upload pending/failed photos concurrently over Keep-Alive.
+          final pendingPhotos = item.photos.where((p) => p.uploadStatus != 'uploaded').toList();
           bool allPhotosUploaded = true;
-          for (final photo in item.photos) {
-            if (photo.uploadStatus == 'uploaded') continue;
+          ApiUnauthorizedException? photoAuthException;
 
-            final file = File(photo.localFilePath);
-            if (!await file.exists()) {
-              allPhotosUploaded = false;
-              if (photo.id != null) {
-                await _db.markPhotoFailed(photo.id!, 'Local photo file missing.');
+          if (pendingPhotos.isNotEmpty) {
+            await Future.wait(pendingPhotos.map((photo) async {
+              final file = File(photo.localFilePath);
+              if (!await file.exists()) {
+                allPhotosUploaded = false;
+                if (photo.id != null) {
+                  await _db.markPhotoFailed(photo.id!, 'Local photo file missing.');
+                }
+                return;
               }
-              continue;
-            }
 
-            try {
-              await _api.uploadPhoto(item.clientEventUuid, photo);
-              if (photo.id != null) {
-                await _db.markPhotoUploaded(photo.id!);
+              try {
+                await _api.uploadPhoto(item.clientEventUuid, photo);
+                if (photo.id != null) {
+                  await _db.markPhotoUploaded(photo.id!);
+                }
+              } on ApiUnauthorizedException catch (e) {
+                photoAuthException ??= e;
+              } catch (e) {
+                allPhotosUploaded = false;
+                if (photo.id != null) {
+                  await _db.markPhotoFailed(photo.id!, _friendlyError(e));
+                }
               }
-            } on ApiUnauthorizedException {
-              rethrow;
-            } catch (e) {
-              allPhotosUploaded = false;
-              if (photo.id != null) {
-                await _db.markPhotoFailed(photo.id!, _friendlyError(e));
-              }
-            }
+            }));
+          }
+
+          if (photoAuthException != null) {
+            throw photoAuthException!;
           }
 
           if (allPhotosUploaded) {

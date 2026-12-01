@@ -17,7 +17,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _tabIndex = 0;
 
   String _collectorName = 'Collector';
@@ -42,10 +42,12 @@ class _HomeScreenState extends State<HomeScreen> {
   List<LocalContainer> _containers = [];
   List<ServerCollectionSummary> _serverHistory = [];
   bool _loadingServerHistory = false;
+  bool _wasSyncing = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SyncEngine.instance.addListener(_onSyncUpdate);
     SyncEngine.instance.initMonitoring();
     _loadData();
@@ -54,12 +56,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     SyncEngine.instance.removeListener(_onSyncUpdate);
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      SyncEngine.instance.checkConnectivityAndSync();
+      _loadData();
+    }
+  }
+
   void _onSyncUpdate() {
-    if (mounted) _loadData();
+    if (!mounted) return;
+    final nowSyncing = SyncEngine.instance.isSyncing;
+    final finishedSync = _wasSyncing && !nowSyncing;
+    _wasSyncing = nowSyncing;
+    _loadData();
+    if (finishedSync) {
+      _loadServerHistory();
+    }
   }
 
   Future<void> _loadData() async {
@@ -100,7 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadServerHistory() async {
-    if (!SyncEngine.instance.isOnline) return;
+    if (!SyncEngine.instance.isOnline || _loadingServerHistory) return;
     if (mounted) setState(() => _loadingServerHistory = true);
     try {
       final list = await ApiClient().fetchMyHistory();
@@ -145,7 +163,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (created == true || mounted) {
       await _loadData();
-      _loadServerHistory();
+      if (!SyncEngine.instance.isSyncing) {
+        _loadServerHistory();
+      }
     }
   }
 
@@ -155,7 +175,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (created == true || mounted) {
       await _loadData();
-      _loadServerHistory();
+      if (!SyncEngine.instance.isSyncing) {
+        _loadServerHistory();
+      }
     }
   }
 
@@ -209,6 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
         syncStatus: 'pending',
       );
       await LocalDatabase.instance.upsertLocalTrip(trip);
+      await SyncEngine.instance.enqueueImmediateSync();
       if (SyncEngine.instance.isOnline) {
         SyncEngine.instance.syncAllPending();
       }

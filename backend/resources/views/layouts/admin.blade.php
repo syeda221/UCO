@@ -18,7 +18,7 @@
 
         <!-- Stitch-Aligned Left Sidebar -->
         <aside id="admin-sidebar"
-               class="fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-[#E6E7E3] flex flex-col justify-between p-5 shrink-0 shadow-[0_1px_12px_rgba(26,28,25,0.04)] -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200">
+               class="fixed inset-y-0 left-0 z-40 w-64 max-w-[85vw] bg-white border-r border-[#E6E7E3] flex flex-col justify-between p-4 sm:p-5 shrink-0 shadow-[0_1px_12px_rgba(26,28,25,0.04)] overflow-y-auto -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200">
             <div>
                 <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 px-2 py-2 mb-7 group">
                     <div class="w-11 h-11 rounded-2xl bg-[#1A1C19] flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
@@ -156,24 +156,24 @@
 
         <!-- Main Area -->
         <div class="flex-1 flex flex-col min-w-0">
-            <header class="px-5 lg:px-7 py-4 flex flex-wrap items-center justify-between gap-4 border-b border-[#E6E7E3] bg-white/85 backdrop-blur-sm">
-                <div class="flex items-center gap-3 min-w-0">
+            <header class="px-4 sm:px-5 lg:px-7 py-3.5 sm:py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E7E3] bg-white/85 backdrop-blur-sm">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
                     <button type="button"
                             onclick="toggleAdminSidebar()"
                             aria-label="Open menu"
-                            class="lg:hidden w-9 h-9 rounded-xl bg-[#F5F5F3] text-[#141513] flex items-center justify-center border border-[#E6E7E3] hover:bg-[#B6F500] transition">
+                            class="lg:hidden w-10 h-10 rounded-xl bg-[#F5F5F3] text-[#141513] flex items-center justify-center border border-[#E6E7E3] hover:bg-[#B6F500] transition shrink-0">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
                         </svg>
                     </button>
-                    <h1 class="font-display font-extrabold text-xl text-[#141513] truncate">@yield('heading', 'Overview')</h1>
+                    <h1 class="font-display font-extrabold text-lg sm:text-xl text-[#141513] truncate">@yield('heading', 'Overview')</h1>
                 </div>
-                <div class="flex flex-wrap items-center gap-3">
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 max-w-full">
                     @yield('header_actions')
                 </div>
             </header>
 
-            <main class="p-5 lg:p-7 flex-1 min-w-0">
+            <main class="p-3.5 sm:p-5 lg:p-7 flex-1 min-w-0">
                 @if(session('success') || session('status'))
                     <div class="mb-6 px-5 py-3.5 rounded-2xl bg-[#1A1C19] text-white text-sm flex items-center gap-3 shadow-sm">
                         <span class="w-7 h-7 rounded-xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
@@ -220,7 +220,15 @@
             const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : isCurrentlyClosed;
             sidebar.classList.toggle('-translate-x-full', !shouldOpen);
             backdrop.classList.toggle('hidden', !shouldOpen);
+            document.body.classList.toggle('overflow-hidden', shouldOpen);
+            document.body.classList.toggle('lg:overflow-auto', shouldOpen);
         }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                toggleAdminSidebar(false);
+            }
+        });
     </script>
 </body>
 </html>
