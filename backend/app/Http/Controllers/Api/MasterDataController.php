@@ -24,8 +24,8 @@ class MasterDataController extends Controller
 
         $vendorQuery = Vendor::query()->where('is_active', true);
 
-        // Client rule: assigned vendors per collector + any active vendor in collector's route area.
-        // Fallback to all active vendors only when collector has neither an area nor direct assignments.
+        // Client rule (COL-004/005/006): assigned vendors per collector + any active vendor in collector's route area.
+        // Never leak unrelated areas when a collector has neither an assigned area nor direct vendor assignments.
         if ($collectorArea !== '' || $hasDirectAssignments) {
             $vendorQuery->where(function ($q) use ($collector, $collectorArea) {
                 $q->where('assigned_collector_id', $collector->id);
@@ -33,6 +33,8 @@ class MasterDataController extends Controller
                     $q->orWhereRaw("LOWER(TRIM(COALESCE(area_zone, ''))) = ?", [mb_strtolower($collectorArea)]);
                 }
             });
+        } else {
+            $vendorQuery->whereRaw('1 = 0');
         }
 
         $vendors = $vendorQuery

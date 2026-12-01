@@ -461,6 +461,18 @@ class CollectionSyncTest extends TestCase
             ->assertJsonFragment(['vendor_code' => $directVendor->vendor_code])
             ->assertJsonMissing(['vendor_code' => $excludedVendor->vendor_code]);
 
+        // COL-006: Collector with no assigned area and no assigned vendors sees 0 vendors
+        $unassignedCollector = $this->createCollector([
+            'email' => 'unassigned@ucotrace.gh',
+            'phone' => '+233240000199',
+            'assigned_area' => null,
+        ]);
+
+        $this->actingAs($unassignedCollector, 'sanctum')
+            ->getJson('/api/v1/master-data')
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'vendors');
+
         $damagedContainer = Container::create([
             'qr_code' => 'QP-20L-DMG',
             'qualiplast_tier' => '20L Jerrycan',

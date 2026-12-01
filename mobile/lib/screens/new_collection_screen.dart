@@ -36,9 +36,6 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   final _miuCtrl = TextEditingController();
   final _paymentAmountCtrl = TextEditingController(text: '0');
   final _paymentRefCtrl = TextEditingController();
-  final _distanceCtrl = TextEditingController();
-  final _fuelCostCtrl = TextEditingController();
-  final _collectorPayCtrl = TextEditingController();
 
   final _photoService = PhotoService();
   final String _clientEventUuid = const Uuid().v4();
@@ -46,16 +43,13 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   LocalVendor? _selectedVendor;
   LocalContainer? _selectedContainer;
   int? _collectorId;
-  String? _collectorArea;
   double _density = 0.92;
   String _scanMethod = 'qr_scan';
-  String _handlingMode = 'swap';
   String? _fallbackReason;
 
   bool _volumeInKg = false;
   String _deviceType = 'colorimetric_kit';
   String _paymentMethod = 'cash';
-  String _receiptChannel = 'whatsapp';
 
   Position? _gpsPosition;
   String? _gpsError;
@@ -77,17 +71,15 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
       _fallbackReason = widget.preFallbackReason;
       _autoMatchAssignedVendor(widget.preScannedContainer!.assignedVendorId);
     }
-    _loadCollectorArea();
+    _loadCollectorConfig();
     _captureGps();
   }
 
-  Future<void> _loadCollectorArea() async {
-    final area = await AppConfig.getCollectorArea();
+  Future<void> _loadCollectorConfig() async {
     final id = await AppConfig.getCollectorId();
     final density = await LocalDatabase.instance.getConfiguredDensity();
     if (mounted) {
       setState(() {
-        _collectorArea = area;
         _collectorId = id;
         _density = density;
       });
@@ -113,9 +105,6 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
     _miuCtrl.dispose();
     _paymentAmountCtrl.dispose();
     _paymentRefCtrl.dispose();
-    _distanceCtrl.dispose();
-    _fuelCostCtrl.dispose();
-    _collectorPayCtrl.dispose();
     super.dispose();
   }
 
@@ -197,18 +186,16 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   /// Strict vendor picker from synced local SQLite list (no free text allowed).
   Future<void> _pickVendor() async {
     final allVendors = await LocalDatabase.instance.getVendors();
-    final areas = await LocalDatabase.instance.getVendorAreas();
     if (!mounted) return;
 
     if (allVendors.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No synced vendors found. Connect & refresh master data.')),
+        const SnackBar(content: Text('No assigned route vendors found. Connect & refresh master data.')),
       );
       return;
     }
 
     String search = '';
-    String? selectedArea = (_collectorArea != null && areas.contains(_collectorArea)) ? _collectorArea : null;
     final chosen = await showModalBottomSheet<LocalVendor>(
       context: context,
       isScrollControlled: true,
@@ -219,13 +206,18 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
           final filtered = allVendors.where((v) {
-            if (selectedArea != null && v.areaZone != selectedArea) return false;
             final q = search.trim().toLowerCase();
             if (q.isEmpty) return true;
             return v.name.toLowerCase().contains(q) ||
                 v.vendorCode.toLowerCase().contains(q) ||
                 (v.areaZone ?? '').toLowerCase().contains(q);
-          }).toList();
+          }).toList()
+            ..sort((a, b) {
+              final aMine = _collectorId != null && a.assignedCollectorId == _collectorId ? 0 : 1;
+              final bMine = _collectorId != null && b.assignedCollectorId == _collectorId ? 0 : 1;
+              if (aMine != bMine) return aMine.compareTo(bMine);
+              return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+            });
 
           return SizedBox(
             height: MediaQuery.of(ctx).size.height * 0.78,
@@ -237,60 +229,17 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Select Synced Vendor',
+                        'Select Assigned Route Vendor',
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 10),
                       TextField(
                         onChanged: (v) => setModalState(() => search = v),
                         decoration: const InputDecoration(
-                          hintText: 'Search vendor name, code, or area...',
+                          hintText: 'Search vendor name or code...',
                           prefixIcon: Icon(Icons.search),
                         ),
                       ),
-                      if (areas.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          height: 36,
-                          child: ListView(
-                            scrollDirection: Axis.horizontal,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: const Text('All Areas'),
-                                  selected: selectedArea == null,
-                                  selectedColor: UcoColors.charcoal,
-                                  labelStyle: TextStyle(
-                                    color: selectedArea == null ? UcoColors.lime : UcoColors.ink,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  onSelected: (_) => setModalState(() => selectedArea = null),
-                                ),
-                              ),
-                              ...areas.map((a) {
-                                final active = selectedArea == a;
-                                final isMine = _collectorArea != null && a == _collectorArea;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(isMine ? 'My Route: $a' : a),
-                                    selected: active,
-                                    selectedColor: UcoColors.charcoal,
-                                    labelStyle: TextStyle(
-                                      color: active ? UcoColors.lime : UcoColors.ink,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    onSelected: (_) => setModalState(() => selectedArea = active ? null : a),
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -396,9 +345,9 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
         _showMsg('Please scan a container QR (or use manual fallback).');
         return;
       }
-      if (_handlingMode == 'swap' && _selectedContainer!.custodyState == 'collected') {
+      if (_selectedContainer!.custodyState == 'collected') {
         _showMsg(
-          'Container ${_selectedContainer!.qrCode} is already Collected (In Transit). Use Pour mode or scan an active container at vendor.',
+          'Container ${_selectedContainer!.qrCode} is already Collected (In Transit). Admin must check it in at Depot before rescanning.',
         );
         return;
       }
@@ -497,7 +446,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
           containerQrCode: _selectedContainer!.qrCode,
           containerTier: _selectedContainer!.qualiplastTier,
           scanMethod: _scanMethod,
-          handlingMode: _handlingMode,
+          handlingMode: 'swap',
           fallbackReason: _fallbackReason,
           collectedAt: nowIso,
           gpsLat: _gpsPosition!.latitude,
@@ -513,19 +462,13 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
           paymentAmount: parseLocalizedDouble(_paymentAmountCtrl.text) ?? 0.0,
           paymentMethod: _paymentMethod,
           paymentReference: _paymentRefCtrl.text.trim().isEmpty ? null : _paymentRefCtrl.text.trim(),
-          tripDistanceKm: parseLocalizedDouble(_distanceCtrl.text),
-          fuelTripCost: parseLocalizedDouble(_fuelCostCtrl.text),
-          collectorPay: parseLocalizedDouble(_collectorPayCtrl.text),
-          receiptChannel: _receiptChannel,
           gpsLowAccuracyFlag: gpsLowAccuracyFlag,
           containerOverloadFlag: false,
           photos: photos,
         );
 
         await LocalDatabase.instance.insertCollectionWithPhotos(collection, photos);
-        if (_handlingMode == 'swap') {
-          await LocalDatabase.instance.markContainerCollectedLocally(_selectedContainer!.id);
-        }
+        await LocalDatabase.instance.markContainerCollectedLocally(_selectedContainer!.id);
 
         if (SyncEngine.instance.isOnline) {
           SyncEngine.instance.syncAllPending();
@@ -555,9 +498,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
         parsedLiters != null &&
         _selectedContainer!.capacityLiters > 0 &&
         parsedLiters > _selectedContainer!.capacityLiters;
-    final swapBlocked = _selectedContainer != null &&
-        _handlingMode == 'swap' &&
-        _selectedContainer!.custodyState == 'collected';
+    final swapBlocked = _selectedContainer != null && _selectedContainer!.custodyState == 'collected';
     final lowGpsAccuracy = _gpsPosition != null && _gpsPosition!.accuracy > 100.0;
     final containerMismatch = _selectedVendor != null &&
         _selectedContainer != null &&
@@ -818,16 +759,6 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 12),
-                  const Text('Handling Mode *', style: TextStyle(fontSize: 12, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      _choiceChip('Swap Full Can', 'swap', _handlingMode, (v) => setState(() => _handlingMode = v)),
-                      _choiceChip('Pour Into Tank', 'pour', _handlingMode, (v) => setState(() => _handlingMode = v)),
-                    ],
-                  ),
                   if (swapBlocked) ...[
                     const SizedBox(height: 8),
                     Container(
@@ -837,7 +768,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        'Blocked: ${_selectedContainer!.qrCode} is already Collected (In Transit). Switch to Pour mode or scan a different container.',
+                        'Blocked: ${_selectedContainer!.qrCode} is already Collected (In Transit). Scan another at-vendor container or check in at Depot.',
                         style: const TextStyle(fontSize: 11, color: UcoColors.danger, fontWeight: FontWeight.w700),
                       ),
                     ),
@@ -1031,10 +962,10 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
             ),
             const SizedBox(height: 14),
 
-            // Section 4: Payment & Vendor Receipt
+            // Section 4: Vendor Payment
             _SectionCard(
-              title: 'Payment & Vendor Receipt',
-              trailing: const Text('Vendor Receipt', style: TextStyle(fontSize: 11, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
+              title: 'Vendor Payment',
+              trailing: const Text('Optional', style: TextStyle(fontSize: 11, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1060,51 +991,6 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
                   TextFormField(
                     controller: _paymentRefCtrl,
                     decoration: const InputDecoration(labelText: 'Payment Reference (Optional)'),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('Confirmation Receipt Channel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      _choiceChip('WhatsApp', 'whatsapp', _receiptChannel, (v) => setState(() => _receiptChannel = v)),
-                      _choiceChip('SMS', 'sms', _receiptChannel, (v) => setState(() => _receiptChannel = v)),
-                      _choiceChip('Digital', 'digital', _receiptChannel, (v) => setState(() => _receiptChannel = v)),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // Section 5: Trip Cost Inputs (Optional Phase 1 Unit Economics)
-            _SectionCard(
-              title: 'Trip & Cost Inputs (Optional)',
-              trailing: const Text('Economics', style: TextStyle(fontSize: 11, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _distanceCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Dist (km)'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _fuelCostCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Fuel Cost'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _collectorPayCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(labelText: 'Collector Pay'),
-                    ),
                   ),
                 ],
               ),

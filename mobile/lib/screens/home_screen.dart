@@ -28,7 +28,6 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _vehicleDetails;
   String? _lastMasterSync;
   String _search = '';
-  String? _selectedArea;
   String _queueFilter = 'all';
 
   int _pendingEvents = 0;
@@ -41,7 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
   List<OfflineCollection> _collections = [];
   List<LocalVendor> _vendors = [];
   List<LocalContainer> _containers = [];
-  List<String> _areas = [];
   List<ServerCollectionSummary> _serverHistory = [];
   bool _loadingServerHistory = false;
 
@@ -79,7 +77,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final collections = await LocalDatabase.instance.getCollections(collectorId: collectorId);
     final vendors = await LocalDatabase.instance.getVendors();
     final containers = await LocalDatabase.instance.getContainers();
-    final areas = await LocalDatabase.instance.getVendorAreas();
 
     if (!mounted) return;
     setState(() {
@@ -99,7 +96,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _collections = collections;
       _vendors = vendors;
       _containers = containers;
-      _areas = areas;
     });
   }
 
@@ -171,14 +167,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final fuelCtrl = TextEditingController(
       text: (_todayTrip?.fuelTripCost ?? 0) > 0 ? _todayTrip!.fuelTripCost.toStringAsFixed(2) : '',
     );
-    final payCtrl = TextEditingController(
-      text: (_todayTrip?.collectorPay ?? 0) > 0 ? _todayTrip!.collectorPay.toStringAsFixed(2) : '',
-    );
 
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text("Today's Trip & Route Costs ($todayDate)"),
+        title: Text("Today's Trip ($todayDate)"),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -192,12 +185,6 @@ class _HomeScreenState extends State<HomeScreen> {
               controller: fuelCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: const InputDecoration(labelText: 'Total Fuel Cost Today'),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: payCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Collector Pay / Wage Today'),
             ),
           ],
         ),
@@ -218,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
         tripDate: todayDate,
         totalDistanceKm: parseLocalizedDouble(distCtrl.text) ?? 0,
         fuelTripCost: parseLocalizedDouble(fuelCtrl.text) ?? 0,
-        collectorPay: parseLocalizedDouble(payCtrl.text) ?? 0,
+        collectorPay: 0,
         syncStatus: 'pending',
       );
       await LocalDatabase.instance.upsertLocalTrip(trip);
@@ -228,10 +215,12 @@ class _HomeScreenState extends State<HomeScreen> {
       await _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Today's trip costs saved (auto-syncs proportionally across pickups).")),
+          const SnackBar(content: Text("Today's trip distance & fuel saved.")),
         );
       }
     }
+    distCtrl.dispose();
+    fuelCtrl.dispose();
   }
 
   Future<void> _openServerUrlDialog() async {
@@ -418,8 +407,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_assignedArea != null && _assignedArea!.isNotEmpty) {
       return _vehicleDetails != null ? 'Route: $_assignedArea • $_vehicleDetails' : 'Route: $_assignedArea';
     }
-    if (_areas.isNotEmpty) {
-      return 'Routes: ${_areas.take(2).join(' • ')}${_areas.length > 2 ? ' +${_areas.length - 2}' : ''}';
+    if (_vehicleDetails != null && _vehicleDetails!.isNotEmpty) {
+      return 'Vehicle: $_vehicleDetails';
     }
     return 'Field Operations';
   }
@@ -872,11 +861,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text("Today's Trip & Route Costs", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        const Text("Today's Trip (Distance & Fuel)", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                         Text(
                           _todayTrip != null
-                              ? '${_todayTrip!.totalDistanceKm.toStringAsFixed(1)} km • Fuel ${_todayTrip!.fuelTripCost.toStringAsFixed(0)} • Pay ${_todayTrip!.collectorPay.toStringAsFixed(0)}'
-                              : 'Tap to log daily mileage, fuel spend & pay',
+                              ? '${_todayTrip!.totalDistanceKm.toStringAsFixed(1)} km • Fuel ${_todayTrip!.fuelTripCost.toStringAsFixed(0)}'
+                              : 'Tap to log daily distance & fuel spend',
                           style: const TextStyle(fontSize: 11, color: UcoColors.mutedInk),
                         ),
                       ],
@@ -1009,17 +998,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildVendorsTab() {
     final filtered = _vendors.where((v) {
-      if (_selectedArea == '__MY_ROUTE__') {
-        if (_assignedArea != null && v.areaZone != _assignedArea) return false;
-      } else if (_selectedArea != null && v.areaZone != _selectedArea) {
-        return false;
-      }
       final q = _search.trim().toLowerCase();
       if (q.isEmpty) return true;
       return v.name.toLowerCase().contains(q) ||
           v.vendorCode.toLowerCase().contains(q) ||
           (v.areaZone ?? '').toLowerCase().contains(q);
-    }).toList();
+    }).toList()
+      ..sort((a, b) {
+        final aMine = _collectorId != null && a.assignedCollectorId == _collectorId ? 0 : 1;
+        final bMine = _collectorId != null && b.assignedCollectorId == _collectorId ? 0 : 1;
+        if (aMine != bMine) return aMine.compareTo(bMine);
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
 
     return RefreshIndicator(
       onRefresh: _triggerSync,
@@ -1029,7 +1019,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Synced Vendors', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              const Text('Assigned Route Vendors', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               Text('${filtered.length} Active', style: const TextStyle(fontSize: 12, color: UcoColors.mutedInk, fontWeight: FontWeight.w600)),
             ],
           ),
@@ -1045,38 +1035,19 @@ class _HomeScreenState extends State<HomeScreen> {
               decoration: InputDecoration(
                 filled: true,
                 fillColor: UcoColors.card,
-                hintText: 'Search vendor name, code, or area...',
+                hintText: 'Search route vendor name or code...',
                 prefixIcon: const Icon(Icons.search, color: UcoColors.mutedInk),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
               ),
             ),
           ),
-          if (_areas.isNotEmpty || (_assignedArea != null && _assignedArea!.isNotEmpty)) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  if (_assignedArea != null && _assignedArea!.isNotEmpty)
-                    _areaFilterPill(
-                      'My Route ($_assignedArea)',
-                      _selectedArea == '__MY_ROUTE__',
-                      () => setState(() => _selectedArea = _selectedArea == '__MY_ROUTE__' ? null : '__MY_ROUTE__'),
-                    ),
-                  _areaFilterPill('All Areas', _selectedArea == null, () => setState(() => _selectedArea = null)),
-                  ..._areas.map((a) => _areaFilterPill(a, _selectedArea == a, () => setState(() => _selectedArea = _selectedArea == a ? null : a))),
-                ],
-              ),
-            ),
-          ],
           const SizedBox(height: 14),
           if (filtered.isEmpty)
             Container(
               padding: const EdgeInsets.all(28),
               decoration: BoxDecoration(color: UcoColors.card, borderRadius: BorderRadius.circular(22), boxShadow: UcoColors.softCardShadow),
               child: const Text(
-                'No synced vendors match this filter. Pull down to refresh from server.',
+                'No assigned route vendors found. Pull down to refresh from server.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: UcoColors.mutedInk, fontSize: 13),
               ),
