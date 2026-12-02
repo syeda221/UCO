@@ -3,9 +3,6 @@ name: Build iOS IPA (OneBuild CI)
 on:
   push:
     branches: [ "main" ]
-    paths:
-      - "mobile/**"
-      - ".github/workflows/ios-ipa.yml"
   workflow_dispatch: {}
 
 jobs:
@@ -16,7 +13,7 @@ jobs:
       run:
         working-directory: mobile
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -32,7 +29,7 @@ jobs:
           mkdir -p Payload
           cp -r Runner.app Payload/Runner.app
           zip -r app-unsigned.ipa Payload > /dev/null
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: app-ios-unsigned
