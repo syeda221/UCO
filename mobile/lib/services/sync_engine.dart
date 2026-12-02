@@ -125,16 +125,20 @@ class SyncEngine extends ChangeNotifier {
   }
 
   Future<void> registerBackgroundWorker() async {
-    await Workmanager().initialize(callbackDispatcher);
-    await Workmanager().registerPeriodicTask(
-      'uco_sync_worker_15m',
-      ucoBackgroundSyncTask,
-      frequency: const Duration(minutes: 15),
-      constraints: Constraints(networkType: NetworkType.connected),
-      backoffPolicy: BackoffPolicy.exponential,
-      backoffPolicyDelay: const Duration(seconds: 30),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-    );
+    try {
+      await Workmanager().initialize(callbackDispatcher);
+      await Workmanager().registerPeriodicTask(
+        'uco_sync_worker_15m',
+        ucoBackgroundSyncTask,
+        frequency: const Duration(minutes: 15),
+        constraints: Constraints(networkType: NetworkType.connected),
+        backoffPolicy: BackoffPolicy.exponential,
+        backoffPolicyDelay: const Duration(seconds: 30),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+      );
+    } catch (_) {
+      // Safe fallback on iOS/sideloaded builds where background task entitlements may be restricted.
+    }
   }
 
   Future<bool> refreshMasterData() async {

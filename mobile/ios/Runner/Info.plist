@@ -26,6 +26,24 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>UCO Trace uses the camera to scan container QR codes and capture required pickup evidence photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>UCO Trace accesses local photo metadata only when saving and verifying captured pickup evidence.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>UCO Trace records verified GPS coordinates at vendor pickup points.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>UCO Trace records verified GPS coordinates during active collection pickups.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>uco_sync_worker_15m</string>
+		<string>uco_immediate_sync</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

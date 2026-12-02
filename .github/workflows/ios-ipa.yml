@@ -1,0 +1,40 @@
+name: Build iOS IPA (OneBuild CI)
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/ios-ipa.yml"
+  workflow_dispatch: {}
+
+jobs:
+  ios_unsigned:
+    name: iOS - unsigned build (.ipa, needs resigning)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - run: flutter build ios --release --no-codesign
+      - name: Package unsigned ipa
+        run: |
+          set -e
+          cd build/ios/iphoneos
+          mkdir -p Payload
+          cp -r Runner.app Payload/Runner.app
+          zip -r app-unsigned.ipa Payload > /dev/null
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: app-ios-unsigned
+          path: mobile/build/ios/iphoneos/app-unsigned.ipa
+          if-no-files-found: warn
