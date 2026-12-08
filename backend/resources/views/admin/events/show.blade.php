@@ -509,6 +509,42 @@
                     </div>
                 @endif
             </x-admin.panel>
+
+            <!-- Phase 2 Lineage Cross-Link: Batches Using This Collection (FR-A14) -->
+            <x-admin.panel>
+                <div class="flex items-center justify-between pb-3 border-b border-[#E6E7E3] mb-4">
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-display font-bold text-base text-[#141513]">Batches Using This Collection</h3>
+                        <span class="px-2 py-0.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-[11px] font-bold">
+                            {{ $event->batchAllocations->count() }}
+                        </span>
+                    </div>
+                    <a href="{{ route('admin.batches.create', ['search' => $event->id]) }}" class="text-xs font-bold underline text-[#141513]">Create Batch &rarr;</a>
+                </div>
+                @if($event->batchAllocations->isEmpty())
+                    <div class="py-5 text-center text-xs text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">Not allocated to any batch yet.</div>
+                @else
+                    <div class="space-y-2.5">
+                        @foreach($event->batchAllocations as $alloc)
+                            @php
+                                $b = $alloc->batch;
+                                $effLoc = $b?->latestEffectiveResult?->storageLocation?->name ?? $b?->storageLocation?->name ?? '-';
+                            @endphp
+                            @if($b)
+                                <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#F5F5F3] text-xs">
+                                    <div>
+                                        <div class="font-mono font-bold text-[#141513]">{{ $b->batch_code }}</div>
+                                        <div class="text-[#7A7D78]">
+                                            {{ $b->modeLabel() }} &bull; {{ $effLoc }} &bull; Allocated: <span class="font-semibold text-[#141513]">{{ number_format($alloc->liters_allocated, 2) }} L</span>
+                                        </div>
+                                    </div>
+                                    <a href="{{ route('admin.batches.show', $b) }}" class="px-3 py-1 rounded-full bg-[#1A1C19] text-white font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">Open Batch</a>
+                                </div>
+                            @endif
+                        @endforeach
+                    </div>
+                @endif
+            </x-admin.panel>
         </div>
 
         <!-- Right Column: Append-Only Correction Audit Form -->

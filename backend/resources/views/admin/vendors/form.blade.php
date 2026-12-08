@@ -806,6 +806,43 @@
                     </div>
                 @endif
             </div>
+
+            <div class="lg:col-span-2 bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                        </span>
+                        <h2 class="font-display font-bold text-base">Batches Containing This Vendor's Oil ({{ ($vendorBatches ?? collect())->count() }})</h2>
+                    </div>
+                    <a href="{{ route('admin.batches.index', ['vendor_id' => $vendor->id]) }}" class="text-xs font-bold underline">All Vendor Batches &rarr;</a>
+                </div>
+                @if(($vendorBatches ?? collect())->isEmpty())
+                    <div class="py-6 text-center text-xs text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">No batches contain collections from this vendor yet.</div>
+                @else
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        @foreach($vendorBatches as $vb)
+                            @php
+                                $eff = $vb->latestEffectiveResult;
+                                $effVendors = collect($eff?->effective_vendor_summaries_json ?? []);
+                                $vShare = $effVendors->firstWhere('vendor_id', $vendor->id);
+                            @endphp
+                            <div class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-[#F5F5F3] text-xs">
+                                <div>
+                                    <div class="font-mono font-bold text-[#141513]">{{ $vb->batch_code }}</div>
+                                    <div class="text-[#7A7D78]">
+                                        {{ $vb->modeLabel() }} &bull; {{ $eff?->storageLocation?->name ?? '-' }}
+                                        @if($vShare)
+                                            &bull; <span class="font-semibold text-[#141513]">{{ number_format($vShare['liters'], 1) }} L ({{ number_format($vShare['share_pct'], 1) }}%)</span>
+                                        @endif
+                                    </div>
+                                </div>
+                                <a href="{{ route('admin.batches.show', $vb) }}" class="px-3 py-1 rounded-full bg-[#1A1C19] text-white font-bold hover:bg-[#B6F500] hover:text-[#141513] transition shrink-0">View</a>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
         </div>
     @endif
 

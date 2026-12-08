@@ -81,6 +81,17 @@ class Vendor extends Model
             ->orderByDesc('created_at');
     }
 
+    public function batchCollections(): HasMany
+    {
+        return $this->hasMany(BatchCollection::class, 'vendor_id');
+    }
+
+    public function batchVendorSummaries(): HasMany
+    {
+        return $this->hasMany(BatchVendorSummary::class, 'vendor_id')
+            ->orderByDesc('id');
+    }
+
     public function scopeWithExpiringMou($query, int $days = 15)
     {
         $cutoff = now()->addDays($days)->toDateString();

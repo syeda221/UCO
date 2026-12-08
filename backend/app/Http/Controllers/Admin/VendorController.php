@@ -191,6 +191,13 @@ class VendorController extends Controller
             ->limit(5)
             ->get();
 
+        $vendorBatches = \App\Models\Batch::query()
+            ->with(['latestEffectiveResult.storageLocation', 'latestStatusHistory'])
+            ->whereHas('batchCollections', fn ($q) => $q->where('vendor_id', $vendor->id))
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->get();
+
         return view('admin.vendors.form', [
             'vendor' => $vendor,
             'collectors' => User::where('role', User::ROLE_COLLECTOR)->where('is_active', true)->orderBy('name')->get(['id', 'name', 'assigned_area']),
@@ -206,6 +213,7 @@ class VendorController extends Controller
                 'active_docs_count' => $vendor->documents->where('status', 'active')->count(),
             ],
             'recentEvents' => $recentEvents,
+            'vendorBatches' => $vendorBatches,
         ]);
     }
 

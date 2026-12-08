@@ -1,0 +1,344 @@
+@extends('layouts.admin')
+
+@section('title', $batch->batch_code)
+@section('heading', 'Batch ' . $batch->batch_code)
+
+@section('header_actions')
+    <a href="{{ route('admin.batches.index') }}"
+       class="px-4 py-2 rounded-full bg-white border border-[#E6E7E3] text-[#141513] text-xs font-bold hover:bg-[#F5F5F3] transition">
+        &larr; All Batches
+    </a>
+@endsection
+
+@section('content')
+    @php
+        $eff = $batch->latestEffectiveResult;
+        $effLiters = $eff?->total_liters ?? $batch->total_liters;
+        $effKg = $eff?->total_kg ?? $batch->total_kg;
+        $effCount = $eff?->collection_count ?? $batch->collection_count;
+        $effVendorsCount = $eff?->vendor_count ?? $batch->vendor_count;
+        $effFfa = $eff?->weighted_ffa ?? $batch->weighted_ffa;
+        $effMiu = $eff?->weighted_miu ?? $batch->weighted_miu;
+        $effMissingPct = $eff?->readings_missing_pct ?? $batch->readings_missing_pct;
+        $effAnimalOrigin = $eff?->has_animal_origin ?? $batch->has_animal_origin;
+        $effLocation = $eff?->storageLocation ?? $batch->storageLocation;
+        $effVendorSummaries = $eff?->effective_vendor_summaries_json ?? $batch->vendorSummaries->toArray();
+        $hasCorrections = $batch->corrections->isNotEmpty();
+
+        $activeRows = collect($effectiveLineage)->filter(fn ($r) => ! $r['is_removed']);
+        $gpsCount = $activeRows->where('gps_mismatch_flag', true)->count();
+        $overVolCount = $activeRows->where('volume_above_expected_flag', true)->count();
+        $wbMismatchCount = $activeRows->where('weighbridge_mismatch_flag', true)->count();
+        $wbTotalKg = $activeRows->whereNotNull('weighbridge_kg')->sum('weighbridge_kg');
+        $wbCount = $activeRows->whereNotNull('weighbridge_kg')->count();
+        $aoVendorNames = collect($effVendorSummaries)->where('has_animal_origin_snapshot', true)->pluck('vendor_name_snapshot')->all();
+    @endphp
+
+    <div class="space-y-6">
+        <!-- FR-A19 Pending Source Correction Banner -->
+        @if(!empty($pendingSourceCorrections))
+            <div class="p-4 sm:p-5 rounded-[22px] bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-1 text-xs text-amber-950">
+                    <div class="font-bold text-sm">Warning: Source Collection Corrected in Phase 1</div>
+                    <div>
+                        Collection(s)
+                        <span class="font-mono font-bold">
+                            {{ collect($pendingSourceCorrections)->map(fn ($r) => '#' . $r['collection_event_id'])->implode(', ') }}
+                        </span>
+                        were later superseded by a Phase 1 correction record. Log a batch correction (`change_liters` / `remove_collection`) or log `source_reviewed` with a review note below.
+                    </div>
+                </div>
+                <a href="#batch-correction-panel" class="px-4 py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold">Review / Correct</a>
+            </div>
+        @endif
+
+        <!-- Summary KPI Strip (FR-A11) -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <x-admin.kpi-card label="Effective Volume" :value="number_format($effLiters, 2) . ' L'" :sub="number_format($effKg, 2) . ' kg (' . $batch->modeLabel() . ')'" variant="volt" />
+            <x-admin.kpi-card label="Storage &amp; Status" :value="$batch->currentStatusLabel()" :sub="$effLocation?->code . ' — ' . $effLocation?->name" />
+            <x-admin.kpi-card label="Effective Quality" :value="'FFA ' . ($effFfa !== null ? number_format($effFfa, 2) . '%' : 'N/A')" :sub="'MIU: ' . ($effMiu !== null ? number_format($effMiu, 2) . '%' : 'N/A') . ($effMissingPct > 0 ? ' • Missing: ' . number_format($effMissingPct, 1) . '%' : '')" />
+            <x-admin.kpi-card label="Origin &amp; Lineage" :value="$effAnimalOrigin ? 'Animal Origin' : 'Plant/UCO Only'" :alert="$effAnimalOrigin" :sub="$effCount . ' collections • ' . $effVendorsCount . ' vendors'" />
+        </div>
+
+        @if($hasCorrections)
+            <div class="p-4 rounded-2xl bg-[#F9FAF8] border border-[#E6E7E3] text-xs flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <x-admin.badge tone="amber">Corrected Batch</x-admin.badge>
+                    <span class="ml-2 text-[#5D5F5B]">
+                        Original at creation: <strong class="font-mono text-[#141513]">{{ number_format($batch->total_liters, 2) }} L / {{ number_format($batch->total_kg, 2) }} kg</strong>
+                        (FFA {{ $batch->weighted_ffa !== null ? number_format($batch->weighted_ffa, 2) . '%' : 'N/A' }}, {{ $batch->storageLocation?->name }})
+                    </span>
+                </div>
+                <div class="text-[#7A7D78]">Created {{ $batch->created_at?->format('d M Y, H:i') }} GMT by {{ $batch->creator?->name ?? '-' }}</div>
+            </div>
+        @endif
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Left Main Column (Sections 1-5 of FR-A11) -->
+            <div class="lg:col-span-8 space-y-6">
+                <!-- Quality & Vendor Breakdown (FR-B01..B07) -->
+                <x-admin.panel>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E7E3] mb-4">
+                        <div>
+                            <h3 class="font-display font-bold text-base text-[#141513]">Quality Profile &amp; Vendor Lineage</h3>
+                            <p class="text-[11px] text-[#7A7D78]">Volume-weighted field FFA/MIU per vendor from immutable creation snapshots.</p>
+                        </div>
+                        @if($effAnimalOrigin)
+                            <x-admin.badge tone="red">Animal Origin: {{ implode(', ', $aoVendorNames) }}</x-admin.badge>
+                        @endif
+                    </div>
+
+                    @if($effMissingPct > 0)
+                        <div class="mb-3 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-medium">
+                            Readings missing for <strong>{{ number_format($effMissingPct, 2) }}%</strong> of effective litres (excluded from weighted averages).
+                        </div>
+                    @endif
+
+                    <div class="mb-4 flex flex-wrap gap-2 text-xs">
+                        <span class="px-3 py-1 rounded-full bg-[#F5F5F3] font-medium">GPS Mismatch: <strong>{{ $gpsCount }}</strong></span>
+                        <span class="px-3 py-1 rounded-full bg-[#F5F5F3] font-medium">Over Expected: <strong>{{ $overVolCount }}</strong></span>
+                        <span class="px-3 py-1 rounded-full bg-[#F5F5F3] font-medium">Weighbridge Mismatch: <strong>{{ $wbMismatchCount }}</strong></span>
+                        @if($wbCount > 0)
+                            <span class="px-3 py-1 rounded-full bg-[#F5F5F3] font-mono">Source Weighbridge Sum: <strong>{{ number_format($wbTotalKg, 2) }} kg</strong> ({{ $wbCount }} pickups)</span>
+                        @endif
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-[#F9FAF8] border-b border-[#E6E7E3] text-[#7A7D78] uppercase text-[10px]">
+                                <tr>
+                                    <th class="py-2.5 px-3">Vendor (Snapshot)</th>
+                                    <th class="py-2.5 px-3">Origin</th>
+                                    <th class="py-2.5 px-3">Effective Litres / kg</th>
+                                    <th class="py-2.5 px-3">Share</th>
+                                    <th class="py-2.5 px-3">Weighted FFA</th>
+                                    <th class="py-2.5 px-3">Weighted MIU</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#F0F1EE]">
+                                @foreach($effVendorSummaries as $v)
+                                    <tr>
+                                        <td class="py-2.5 px-3">
+                                            <a href="{{ route('admin.vendors.edit', $v['vendor_id']) }}" class="font-semibold text-[#141513] underline">{{ $v['vendor_name_snapshot'] }}</a>
+                                            <span class="font-mono text-[11px] text-[#7A7D78]">({{ $v['vendor_code_snapshot'] }} &bull; {{ ucfirst($v['vendor_tier_snapshot']) }})</span>
+                                        </td>
+                                        <td class="py-2.5 px-3">
+                                            @if(!empty($v['has_animal_origin_snapshot']))
+                                                <x-admin.badge tone="red">Animal Origin</x-admin.badge>
+                                            @else
+                                                <x-admin.badge tone="green">Non-Animal</x-admin.badge>
+                                            @endif
+                                        </td>
+                                        <td class="py-2.5 px-3 font-mono font-bold">{{ number_format($v['liters'], 2) }} L <span class="font-normal text-[#7A7D78]">({{ number_format($v['kg'], 2) }} kg)</span></td>
+                                        <td class="py-2.5 px-3 font-mono">{{ number_format($v['share_pct'], 2) }}%</td>
+                                        <td class="py-2.5 px-3 font-mono">{{ $v['weighted_ffa'] !== null ? number_format($v['weighted_ffa'], 2) . '%' : 'N/A' }}</td>
+                                        <td class="py-2.5 px-3 font-mono">{{ $v['weighted_miu'] !== null ? number_format($v['weighted_miu'], 2) . '%' : 'N/A' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </x-admin.panel>
+
+                <!-- Collections & Lineage Table (FR-A13, FR-A18) -->
+                <x-admin.panel>
+                    <h3 class="font-display font-bold text-base text-[#141513] mb-3">Contributing Collections ({{ count($effectiveLineage) }})</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-[#F9FAF8] border-b border-[#E6E7E3] text-[#7A7D78] uppercase text-[10px]">
+                                <tr>
+                                    <th class="py-2.5 px-3">Collection</th>
+                                    <th class="py-2.5 px-3">Vendor &amp; Collector</th>
+                                    <th class="py-2.5 px-3">Original Alloc</th>
+                                    <th class="py-2.5 px-3">Effective Alloc</th>
+                                    <th class="py-2.5 px-3">Field FFA / MIU</th>
+                                    <th class="py-2.5 px-3">Status / Flags</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#F0F1EE]">
+                                @foreach($effectiveLineage as $row)
+                                    @php $evt = $row['batch_collection']->collectionEvent; @endphp
+                                    <tr class="{{ $row['is_removed'] ? 'bg-[#F5F5F3]/70 text-[#7A7D78]' : '' }}">
+                                        <td class="py-2.5 px-3">
+                                            <a href="{{ route('admin.events.show', $row['collection_event_id']) }}" class="font-mono font-bold text-[#141513] underline">
+                                                #{{ $row['collection_event_id'] }}
+                                            </a>
+                                            <div class="text-[11px] text-[#7A7D78]">{{ $evt?->collected_at?->format('d M Y') }}</div>
+                                        </td>
+                                        <td class="py-2.5 px-3">
+                                            <div class="font-semibold">{{ $row['vendor_name'] }}</div>
+                                            <div class="text-[11px] text-[#7A7D78]">{{ $evt?->collector?->name ?? '-' }}</div>
+                                        </td>
+                                        <td class="py-2.5 px-3 font-mono">{{ number_format($row['original_liters'], 2) }} L</td>
+                                        <td class="py-2.5 px-3 font-mono font-bold">
+                                            @if($row['is_removed'])
+                                                <span class="line-through">0.00 L</span> (Removed)
+                                            @else
+                                                {{ number_format($row['liters'], 2) }} L
+                                            @endif
+                                        </td>
+                                        <td class="py-2.5 px-3 font-mono">
+                                            {{ $row['field_ffa_percent'] !== null ? number_format($row['field_ffa_percent'], 2) . '%' : 'N/A' }}
+                                            /
+                                            {{ $row['field_miu_percent'] !== null ? number_format($row['field_miu_percent'], 2) . '%' : 'N/A' }}
+                                        </td>
+                                        <td class="py-2.5 px-3">
+                                            <div class="flex flex-wrap gap-1">
+                                                @if($row['is_source_superseded'])
+                                                    <x-admin.badge tone="amber">Source Corrected (#{{ $row['superseded_by_id'] }})</x-admin.badge>
+                                                @endif
+                                                @if($row['gps_mismatch_flag']) <x-admin.badge tone="amber">GPS</x-admin.badge> @endif
+                                                @if($row['volume_above_expected_flag']) <x-admin.badge tone="amber">Over Vol</x-admin.badge> @endif
+                                                @if($row['weighbridge_mismatch_flag']) <x-admin.badge tone="amber">WB</x-admin.badge> @endif
+                                                @if($row['disputed_acknowledged']) <x-admin.badge tone="red">Disputed Ack</x-admin.badge> @endif
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </x-admin.panel>
+
+                <!-- Upcoming Phase 2 Module Placeholders (FR-A11 sections cleanly prepared) -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <x-admin.panel class="bg-[#F9FAF8]">
+                        <div class="text-xs font-bold text-[#141513]">Lab Results (Module D)</div>
+                        <p class="text-[11px] text-[#7A7D78] mt-1">GSA, Private Lab &amp; Karl Fischer certificate uploads will attach here next.</p>
+                    </x-admin.panel>
+                    <x-admin.panel class="bg-[#F9FAF8]">
+                        <div class="text-xs font-bold text-[#141513]">Retained Samples (Module C)</div>
+                        <p class="text-[11px] text-[#7A7D78] mt-1">Sample ID &amp; Sample Store tracking will attach here next.</p>
+                    </x-admin.panel>
+                    <x-admin.panel class="bg-[#F9FAF8]">
+                        <div class="text-xs font-bold text-[#141513]">Stock Ledger (Module F)</div>
+                        <p class="text-[11px] text-[#7A7D78] mt-1">Batch In, Loss, Reversal &amp; Period Reconciliation entries attach here next.</p>
+                    </x-admin.panel>
+                </div>
+
+                <!-- Batch Correction History + Status History + Audit Trail -->
+                <x-admin.panel>
+                    <h3 class="font-display font-bold text-base text-[#141513] mb-3">Corrections, Status History &amp; Audit Trail</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div class="space-y-2">
+                            <div class="font-bold text-[#5D5F5B] uppercase text-[10px]">Batch Corrections ({{ $batch->corrections->count() }})</div>
+                            @forelse($batch->corrections as $corr)
+                                <div class="p-3 rounded-2xl bg-[#F5F5F3] space-y-1">
+                                    <div class="flex items-center justify-between font-bold text-[#141513]">
+                                        <span>#{{ $corr->id }} &bull; {{ str_replace('_', ' ', $corr->type) }}</span>
+                                        <span class="font-mono text-[10px] text-[#7A7D78]">{{ $corr->created_at?->format('d M Y, H:i') }}</span>
+                                    </div>
+                                    <div class="text-[#5D5F5B]">{{ $corr->reason }}</div>
+                                    <div class="text-[10px] text-[#7A7D78]">By {{ $corr->creator?->name ?? '-' }}</div>
+                                </div>
+                            @empty
+                                <div class="p-3 rounded-2xl bg-[#F5F5F3] text-[#7A7D78]">No corrections logged — batch stands as originally created.</div>
+                            @endforelse
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="font-bold text-[#5D5F5B] uppercase text-[10px]">Status History &amp; Audit ({{ $auditLogs->count() }})</div>
+                            @foreach($batch->statusHistories as $sh)
+                                <div class="p-3 rounded-2xl bg-[#F9FAF8] border border-[#E6E7E3] space-y-0.5">
+                                    <div class="flex items-center justify-between font-bold">
+                                        <span class="uppercase text-[#141513]">{{ str_replace('_', ' ', $sh->status) }}</span>
+                                        <span class="font-mono text-[10px] text-[#7A7D78]">{{ $sh->created_at?->format('d M Y, H:i') }}</span>
+                                    </div>
+                                    <div class="text-[#5D5F5B]">{{ $sh->note }}</div>
+                                </div>
+                            @endforeach
+                            @foreach($auditLogs as $log)
+                                <div class="p-2.5 rounded-xl bg-[#F5F5F3] text-[11px] flex items-center justify-between gap-2">
+                                    <span><strong>{{ $log->action }}</strong> by {{ $log->actor?->name ?? 'System' }}</span>
+                                    <span class="font-mono text-[10px] text-[#7A7D78]">{{ $log->created_at?->format('d M, H:i') }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                </x-admin.panel>
+            </div>
+
+            <!-- Right Column: Append-Only Batch Correction Panel (FR-A12, FR-A17, FR-A19) -->
+            <div class="lg:col-span-4" id="batch-correction-panel">
+                <x-admin.panel class="sticky top-6 shadow-sm border border-[#E6E7E3]">
+                    <div class="flex items-center gap-2 pb-3 border-b border-[#E6E7E3] mb-4">
+                        <span class="w-7 h-7 rounded-full bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        </span>
+                        <div>
+                            <h3 class="font-display font-bold text-base text-[#141513]">Log Append-Only Correction</h3>
+                            <div class="text-[11px] text-[#7A7D78]">No edit/delete allowed — creates linked adjustment</div>
+                        </div>
+                    </div>
+
+                    <form method="POST" action="{{ route('admin.batches.corrections.store', $batch) }}" class="space-y-3.5">
+                        @csrf
+                        <div>
+                            <label class="block text-xs font-bold text-[#141513] mb-1">Correction Type *</label>
+                            <select name="type" id="corr_type" required onchange="syncCorrectionFields()"
+                                    class="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm font-medium">
+                                <option value="change_liters" @selected(old('type') === 'change_liters')>Change Collection Litres</option>
+                                <option value="remove_collection" @selected(old('type') === 'remove_collection')>Remove Collection from Batch</option>
+                                <option value="change_storage_location" @selected(old('type') === 'change_storage_location')>Change Storage Location</option>
+                                <option value="source_reviewed" @selected(old('type') === 'source_reviewed')>Mark Source Correction Reviewed</option>
+                                <option value="other" @selected(old('type') === 'other')>Other Correction Note</option>
+                            </select>
+                        </div>
+
+                        <div id="corr_collection_wrap">
+                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Target Collection</label>
+                            <select name="collection_event_id" class="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs font-medium">
+                                @foreach($activeRows as $row)
+                                    <option value="{{ $row['collection_event_id'] }}">
+                                        #{{ $row['collection_event_id'] }} — {{ $row['vendor_name'] }} ({{ number_format($row['liters'], 2) }} L)
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div id="corr_liters_wrap">
+                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">New Allocated Litres</label>
+                            <input type="number" step="0.01" min="0.01" name="new_liters" value="{{ old('new_liters') }}" placeholder="e.g. 45.00"
+                                   class="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-sm font-mono">
+                        </div>
+
+                        <div id="corr_location_wrap" class="hidden">
+                            <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">New Storage Location</label>
+                            <select name="new_storage_location_id" class="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs font-medium">
+                                @foreach($locations as $loc)
+                                    <option value="{{ $loc->id }}" @selected($loc->id === $effLocation?->id)>{{ $loc->code }} — {{ $loc->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#141513] mb-1">Mandatory Reason *</label>
+                            <textarea name="reason" rows="3" required minlength="5"
+                                      placeholder="Explain why this batch correction is needed..."
+                                      class="w-full px-3.5 py-2.5 rounded-2xl bg-[#F5F5F3] border border-[#E6E7E3] text-xs">{{ old('reason') }}</textarea>
+                        </div>
+
+                        <button type="submit"
+                                class="w-full py-3 rounded-full bg-[#B6F500] text-[#141513] text-xs font-extrabold hover:brightness-95 transition">
+                            Append Batch Correction
+                        </button>
+                    </form>
+                </x-admin.panel>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function syncCorrectionFields() {
+            const type = document.getElementById('corr_type')?.value || 'change_liters';
+            const colWrap = document.getElementById('corr_collection_wrap');
+            const litWrap = document.getElementById('corr_liters_wrap');
+            const locWrap = document.getElementById('corr_location_wrap');
+
+            colWrap.classList.toggle('hidden', !['change_liters', 'remove_collection'].includes(type));
+            litWrap.classList.toggle('hidden', type !== 'change_liters');
+            locWrap.classList.toggle('hidden', type !== 'change_storage_location');
+        }
+        syncCorrectionFields();
+    </script>
+@endsection

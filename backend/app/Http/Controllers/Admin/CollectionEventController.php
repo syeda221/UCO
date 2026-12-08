@@ -235,6 +235,8 @@ class CollectionEventController extends Controller
             'supersedesEvent',
             'supersededBy',
             'createdByAdmin',
+            'batchAllocations.batch.latestEffectiveResult.storageLocation',
+            'batchAllocations.batch.corrections.lines',
         ]);
 
         $tripAllocation = $event->dailyTrip?->allocateForEvent($event);

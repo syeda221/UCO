@@ -164,4 +164,14 @@ class CollectionEvent extends Model
     {
         return $this->belongsTo(User::class, 'created_by_admin_id');
     }
+
+    public function batchAllocations(): HasMany
+    {
+        return $this->hasMany(BatchCollection::class, 'collection_event_id');
+    }
+
+    public function batchCorrectionLines(): HasMany
+    {
+        return $this->hasMany(BatchCorrectionLine::class, 'collection_event_id');
+    }
 }

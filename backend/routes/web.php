@@ -2,12 +2,14 @@
 
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\BatchController;
 use App\Http\Controllers\Admin\CollectionEventController;
 use App\Http\Controllers\Admin\CollectorController;
 use App\Http\Controllers\Admin\ContainerController;
 use App\Http\Controllers\Admin\DailyTripController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\SettingController;
+use App\Http\Controllers\Admin\StorageLocationController;
 use App\Http\Controllers\Admin\VendorController;
 use App\Http\Controllers\ConfirmController;
 use Illuminate\Support\Facades\Route;
@@ -63,6 +65,19 @@ Route::prefix('admin')
 
         Route::get('/trips', [DailyTripController::class, 'index'])->name('trips.index');
         Route::put('/trips/{trip}', [DailyTripController::class, 'update'])->name('trips.update');
+
+        // Phase 2: Storage Locations & Append-Only Batches (no edit/update/delete routes on batches)
+        Route::get('/storage-locations', [StorageLocationController::class, 'index'])->name('storage-locations.index');
+        Route::post('/storage-locations', [StorageLocationController::class, 'store'])->name('storage-locations.store');
+        Route::put('/storage-locations/{storageLocation}', [StorageLocationController::class, 'update'])->name('storage-locations.update');
+        Route::post('/storage-locations/{storageLocation}/toggle-active', [StorageLocationController::class, 'toggleActive'])->name('storage-locations.toggle-active');
+
+        Route::get('/batches', [BatchController::class, 'index'])->name('batches.index');
+        Route::get('/batches/create', [BatchController::class, 'create'])->name('batches.create');
+        Route::post('/batches/review', [BatchController::class, 'review'])->name('batches.review');
+        Route::post('/batches', [BatchController::class, 'store'])->name('batches.store');
+        Route::get('/batches/{batch}', [BatchController::class, 'show'])->name('batches.show');
+        Route::post('/batches/{batch}/corrections', [BatchController::class, 'storeCorrection'])->name('batches.corrections.store');
 
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
