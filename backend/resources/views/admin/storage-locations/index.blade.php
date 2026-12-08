@@ -6,7 +6,7 @@
 @section('content')
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <!-- Left: Add New Storage Location -->
-        <div class="lg:col-span-4">
+        <div class="lg:col-span-4 min-w-0">
             <x-admin.panel class="shadow-sm border border-[#E6E7E3]">
                 <div class="flex items-center gap-2.5 pb-3 border-b border-[#E6E7E3] mb-4">
                     <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
@@ -71,7 +71,7 @@
         </div>
 
         <!-- Right: Managed Locations List -->
-        <div class="lg:col-span-8">
+        <div class="lg:col-span-8 min-w-0">
             <x-admin.panel class="shadow-sm border border-[#E6E7E3]">
                 <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E7E3] mb-4">
                     <div>
@@ -92,44 +92,72 @@
                                 $overCapacity = $loc->capacity_liters && $currentLiters > $loc->capacity_liters;
                             @endphp
                             <div class="p-4 rounded-2xl border {{ $loc->is_active ? 'bg-[#F9FAF8] border-[#E6E7E3]' : 'bg-[#F5F5F3]/70 border-[#E6E7E3] opacity-75' }} space-y-3">
-                                <div class="flex flex-wrap items-start justify-between gap-2">
-                                    <div>
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div class="min-w-0 flex-1">
                                         <div class="flex flex-wrap items-center gap-2">
                                             <span class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#1A1C19] text-[#B6F500]">{{ $loc->code }}</span>
-                                            <span class="font-display font-bold text-sm text-[#141513]">{{ $loc->name }}</span>
+                                            <span class="font-display font-bold text-sm text-[#141513] break-words">{{ $loc->name }}</span>
                                             <x-admin.badge tone="{{ $loc->type === 'sample_store' ? 'slate' : 'volt' }}">{{ $loc->typeLabel() }}</x-admin.badge>
                                             <x-admin.badge tone="{{ $loc->is_active ? 'green' : 'red' }}">{{ $loc->is_active ? 'Active' : 'Inactive' }}</x-admin.badge>
                                         </div>
-                                        <div class="text-xs text-[#7A7D78] mt-1.5 flex flex-wrap gap-3">
+                                        <div class="text-xs text-[#7A7D78] mt-2 flex flex-wrap gap-x-4 gap-y-1">
                                             <span>Batches: <strong class="text-[#141513]">{{ $loc->batches_count }}</strong></span>
                                             <span>Current Stock: <strong class="{{ $overCapacity ? 'text-amber-700' : 'text-[#141513]' }}">{{ number_format($currentLiters, 2) }} L</strong></span>
                                             <span>Capacity: <strong class="text-[#141513]">{{ $loc->capacity_liters ? number_format($loc->capacity_liters, 0) . ' L' : 'Unlimited' }}</strong></span>
                                         </div>
+                                        @if($loc->notes)
+                                            <div class="text-[11px] text-[#5D5F5B] mt-1.5">{{ $loc->notes }}</div>
+                                        @endif
                                     </div>
 
-                                    <form method="POST" action="{{ route('admin.storage-locations.toggle-active', $loc) }}">
-                                        @csrf
-                                        <button type="submit"
-                                                class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition {{ $loc->is_active ? 'bg-white border-[#E6E7E3] text-[#5D5F5B] hover:border-red-300 hover:text-red-700' : 'bg-[#B6F500] border-[#B6F500] text-[#141513]' }}">
-                                            {{ $loc->is_active ? 'Deactivate' : 'Activate' }}
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <button type="button"
+                                                onclick="document.getElementById('edit-loc-{{ $loc->id }}').classList.toggle('hidden')"
+                                                class="px-3.5 py-1.5 rounded-full text-xs font-bold bg-white border border-[#E6E7E3] text-[#141513] hover:border-[#1A1C19] transition">
+                                            Edit
                                         </button>
-                                    </form>
+                                        <form method="POST" action="{{ route('admin.storage-locations.toggle-active', $loc) }}">
+                                            @csrf
+                                            <button type="submit"
+                                                    class="px-3.5 py-1.5 rounded-full text-xs font-bold border transition {{ $loc->is_active ? 'bg-white border-[#E6E7E3] text-[#5D5F5B] hover:border-red-300 hover:text-red-700' : 'bg-[#B6F500] border-[#B6F500] text-[#141513]' }}">
+                                                {{ $loc->is_active ? 'Deactivate' : 'Activate' }}
+                                            </button>
+                                        </form>
+                                    </div>
                                 </div>
 
-                                <form method="POST" action="{{ route('admin.storage-locations.update', $loc) }}"
-                                      class="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2.5 border-t border-[#E6E7E3]/80">
+                                <form id="edit-loc-{{ $loc->id }}" method="POST" action="{{ route('admin.storage-locations.update', $loc) }}"
+                                      class="hidden pt-3 border-t border-[#E6E7E3]/80 space-y-3">
                                     @csrf
                                     @method('PUT')
-                                    <input type="text" name="name" value="{{ $loc->name }}" required maxlength="120"
-                                           class="sm:col-span-5 px-3 py-1.5 rounded-xl bg-white border border-[#E6E7E3] text-xs font-medium">
-                                    <input type="number" step="0.01" min="1" name="capacity_liters" value="{{ $loc->capacity_liters }}" placeholder="Capacity (L)"
-                                           class="sm:col-span-2 px-3 py-1.5 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
-                                    <input type="text" name="notes" value="{{ $loc->notes }}" placeholder="Notes"
-                                           class="sm:col-span-3 px-3 py-1.5 rounded-xl bg-white border border-[#E6E7E3] text-xs">
-                                    <button type="submit"
-                                            class="sm:col-span-2 px-3 py-1.5 rounded-xl bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">
-                                        Save
-                                    </button>
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Location Name *</label>
+                                            <input type="text" name="name" value="{{ $loc->name }}" required maxlength="120"
+                                                   class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Capacity (Liters)</label>
+                                            <input type="number" step="0.01" min="1" name="capacity_liters" value="{{ $loc->capacity_liters }}" placeholder="Unlimited"
+                                                   class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Notes</label>
+                                            <input type="text" name="notes" value="{{ $loc->notes }}" placeholder="Optional instructions"
+                                                   class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs focus:outline-none focus:ring-2 focus:ring-[#B6F500]">
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center justify-end gap-2">
+                                        <button type="button"
+                                                onclick="document.getElementById('edit-loc-{{ $loc->id }}').classList.add('hidden')"
+                                                class="px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#5D5F5B] hover:bg-[#E6E7E3]/50 transition">
+                                            Cancel
+                                        </button>
+                                        <button type="submit"
+                                                class="px-4 py-1.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold hover:opacity-95 transition">
+                                            Save Changes
+                                        </button>
+                                    </div>
                                 </form>
                             </div>
                         @endforeach
