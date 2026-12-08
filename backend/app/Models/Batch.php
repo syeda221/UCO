@@ -94,6 +94,11 @@ class Batch extends Model
         return $this->hasOne(BatchEffectiveResult::class, 'batch_id')->latestOfMany('id');
     }
 
+    public function retainedSamples(): HasMany
+    {
+        return $this->hasMany(RetainedSample::class, 'batch_id')->orderByDesc('id');
+    }
+
     public function modeLabel(): string
     {
         return $this->mode === 'mass_balance' ? 'Mass Balance' : 'Segregated';

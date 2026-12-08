@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\CollectorController;
 use App\Http\Controllers\Admin\ContainerController;
 use App\Http\Controllers\Admin\DailyTripController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\RetainedSampleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\StorageLocationController;
 use App\Http\Controllers\Admin\VendorController;
@@ -78,6 +79,8 @@ Route::prefix('admin')
         Route::post('/batches', [BatchController::class, 'store'])->name('batches.store');
         Route::get('/batches/{batch}', [BatchController::class, 'show'])->name('batches.show');
         Route::post('/batches/{batch}/corrections', [BatchController::class, 'storeCorrection'])->name('batches.corrections.store');
+        Route::post('/batches/{batch}/samples', [RetainedSampleController::class, 'store'])->name('batches.samples.store');
+        Route::post('/batches/{batch}/samples/{sample}/history', [RetainedSampleController::class, 'storeHistory'])->name('batches.samples.history.store');
 
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 

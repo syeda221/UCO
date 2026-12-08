@@ -201,6 +201,10 @@ class BatchController extends Controller
             'corrections.lines.collectionEvent',
             'effectiveResults.storageLocation',
             'latestEffectiveResult.storageLocation',
+            'retainedSamples.storageLocation',
+            'retainedSamples.takenByUser',
+            'retainedSamples.histories.storageLocation',
+            'retainedSamples.histories.actor',
         ]);
 
         $effectiveLineage = $this->batchService->effectiveLineageRows($batch);
@@ -209,6 +213,13 @@ class BatchController extends Controller
             ->where('type', '!=', 'sample_store')
             ->orderBy('name')
             ->get();
+        $sampleLocations = StorageLocation::active()
+            ->where('type', 'sample_store')
+            ->orderBy('name')
+            ->get();
+        $hasActiveSample = $batch->retainedSamples->contains(
+            fn ($s) => $s->effectiveStatus() !== 'used_up'
+        );
 
         $auditLogs = AuditLog::query()
             ->with('actor')
@@ -223,6 +234,8 @@ class BatchController extends Controller
             'effectiveLineage',
             'pendingSourceCorrections',
             'locations',
+            'sampleLocations',
+            'hasActiveSample',
             'auditLogs'
         ));
     }

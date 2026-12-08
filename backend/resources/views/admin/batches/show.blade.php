@@ -35,6 +35,17 @@
     @endphp
 
     <div class="space-y-6">
+        <!-- FR-C04 No Active Retained Sample Warning -->
+        @if(!$hasActiveSample && $effLiters > 0)
+            <div class="p-4 sm:p-5 rounded-[22px] bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-1 text-xs text-amber-950">
+                    <div class="font-bold text-sm">No active retained sample recorded</div>
+                    <div>Record a retained sample bottle (Sample ID + Sample Store location) for this batch. This reminder does not block operations.</div>
+                </div>
+                <a href="#retained-samples-panel" class="px-4 py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold">Record Sample</a>
+            </div>
+        @endif
+
         <!-- FR-A19 Pending Source Correction Banner -->
         @if(!empty($pendingSourceCorrections))
             <div class="p-4 sm:p-5 rounded-[22px] bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
@@ -326,6 +337,153 @@
                 </x-admin.panel>
             </div>
         </div>
+
+        <!-- Retained Samples Section (FR-C01..C07) -->
+        <x-admin.panel id="retained-samples-panel" class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E7E3]">
+                <div>
+                    <h3 class="font-display font-bold text-base text-[#141513]">Retained Samples ({{ $batch->retainedSamples->count() }})</h3>
+                    <p class="text-xs text-[#7A7D78]">Strictly append-only sample records linked to Sample Store locations.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div class="lg:col-span-7 space-y-3 min-w-0">
+                    @forelse($batch->retainedSamples as $sample)
+                        @php
+                            $effId = $sample->effectiveSampleId();
+                            $effSampleLoc = $sample->effectiveStorageLocation();
+                            $isUsedUp = $sample->effectiveStatus() === 'used_up';
+                        @endphp
+                        <div class="p-4 rounded-2xl border border-[#E6E7E3] bg-[#F9FAF8] space-y-3">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#1A1C19] text-[#B6F500]">{{ $effId }}</span>
+                                        <x-admin.badge tone="{{ $isUsedUp ? 'slate' : 'green' }}">{{ $isUsedUp ? 'Used Up' : 'Active' }}</x-admin.badge>
+                                        <span class="text-xs text-[#5D5F5B]">Taken: <strong>{{ $sample->date_taken?->format('d M Y') }}</strong></span>
+                                    </div>
+                                    <div class="text-xs text-[#7A7D78]">
+                                        Location: <strong class="text-[#141513]">{{ $effSampleLoc?->code }} — {{ $effSampleLoc?->name }}</strong>
+                                        • By: <strong class="text-[#141513]">{{ $sample->takenByUser?->name ?? '-' }}</strong>
+                                    </div>
+                                    @if($sample->note)
+                                        <div class="text-[11px] text-[#5D5F5B]">{{ $sample->note }}</div>
+                                    @endif
+                                </div>
+                                <button type="button"
+                                        onclick="document.getElementById('sample-hist-form-{{ $sample->id }}').classList.toggle('hidden')"
+                                        class="px-3 py-1.5 rounded-full bg-white border border-[#E6E7E3] text-xs font-bold text-[#141513] hover:border-[#1A1C19]">
+                                    Update / History
+                                </button>
+                            </div>
+
+                            <form id="sample-hist-form-{{ $sample->id }}" method="POST"
+                                  action="{{ route('admin.batches.samples.history.store', [$batch, $sample]) }}"
+                                  class="hidden pt-3 border-t border-[#E6E7E3] space-y-2.5">
+                                @csrf
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Event *</label>
+                                        <select name="event" class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-semibold">
+                                            @if(!$isUsedUp)
+                                                <option value="moved">Move to Another Sample Store</option>
+                                                <option value="used_up">Mark as Used Up</option>
+                                            @endif
+                                            <option value="correction">Correction (Sample ID / Location)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Sample Store Location</label>
+                                        <select name="storage_location_id" class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                            <option value="">-- Keep / Select --</option>
+                                            @foreach($sampleLocations as $sLoc)
+                                                <option value="{{ $sLoc->id }}">{{ $sLoc->code }} — {{ $sLoc->name }}</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Corrected Sample ID (if correction)</label>
+                                        <input type="text" name="corrected_sample_id" maxlength="60" placeholder="Optional"
+                                               class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono uppercase">
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Reason *</label>
+                                        <input type="text" name="reason" required minlength="5" placeholder="Min 5 chars..."
+                                               class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                    </div>
+                                </div>
+                                <div class="flex justify-end">
+                                    <button type="submit" class="px-4 py-1.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold">
+                                        Save History Event
+                                    </button>
+                                </div>
+                            </form>
+
+                            <div class="pt-2 border-t border-[#E6E7E3]/70 space-y-1 text-[11px] text-[#5D5F5B]">
+                                @foreach($sample->histories as $h)
+                                    <div>
+                                        <span class="font-bold uppercase text-[#141513]">{{ str_replace('_', ' ', $h->event) }}</span>
+                                        @if($h->corrected_sample_id) • ID &rarr; <span class="font-mono">{{ $h->corrected_sample_id }}</span> @endif
+                                        @if($h->storageLocation) • Loc: {{ $h->storageLocation->code }} @endif
+                                        @if($h->reason) — {{ $h->reason }} @endif
+                                        <span class="text-[#7A7D78]">({{ $h->actor?->name ?? 'Admin' }}, {{ $h->created_at?->format('d M H:i') }})</span>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @empty
+                        <div class="p-6 text-center text-xs text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">
+                            No retained samples recorded for this batch yet.
+                        </div>
+                    @endforelse
+                </div>
+
+                <div class="lg:col-span-5 min-w-0">
+                    <form method="POST" action="{{ route('admin.batches.samples.store', $batch) }}"
+                          class="p-4 rounded-2xl border border-[#E6E7E3] bg-[#F9FAF8] space-y-3">
+                        @csrf
+                        <h4 class="font-display font-bold text-sm text-[#141513]">Record Retained Sample</h4>
+                        @if($sampleLocations->isEmpty())
+                            <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                                No active <strong>Sample Store</strong> location found. Add one in <a href="{{ route('admin.storage-locations.index') }}" class="underline font-bold">Storage Locations</a> first.
+                            </div>
+                        @else
+                            <div>
+                                <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Sample ID (leave blank to auto-generate)</label>
+                                <input type="text" name="sample_id" value="{{ old('sample_id') }}" maxlength="60" placeholder="Auto: SMP-{{ now()->format('Y') }}-XXXX"
+                                       class="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono uppercase">
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Date Taken *</label>
+                                    <input type="date" name="date_taken" value="{{ old('date_taken', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required
+                                           class="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Sample Store *</label>
+                                    <select name="storage_location_id" required class="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                        @foreach($sampleLocations as $sLoc)
+                                            <option value="{{ $sLoc->id }}">{{ $sLoc->code }} — {{ $sLoc->name }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-[#5D5F5B] mb-1">Note</label>
+                                <input type="text" name="note" value="{{ old('note') }}" maxlength="500" placeholder="Optional bottle/seal note"
+                                       class="w-full px-3.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                            </div>
+                            <button type="submit" class="w-full py-2.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold hover:opacity-95 transition">
+                                Save Retained Sample
+                            </button>
+                        @endif
+                    </form>
+                </div>
+            </div>
+        </x-admin.panel>
     </div>
 
     <script>
