@@ -64,11 +64,11 @@
         @endif
 
         <!-- Summary KPI Strip (FR-A11) -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <x-admin.kpi-card label="Effective Volume" :value="number_format($effLiters, 2) . ' L'" :sub="number_format($effKg, 2) . ' kg (' . $batch->modeLabel() . ')'" variant="volt" />
-            <x-admin.kpi-card label="Storage &amp; Status" :value="$batch->currentStatusLabel()" :sub="$effLocation?->code . ' — ' . $effLocation?->name" />
+            <x-admin.kpi-card label="Storage & Status" :value="$batch->currentStatusLabel()" :sub="$effLocation?->code . ' — ' . $effLocation?->name" />
             <x-admin.kpi-card label="Effective Quality" :value="'FFA ' . ($effFfa !== null ? number_format($effFfa, 2) . '%' : 'N/A')" :sub="'MIU: ' . ($effMiu !== null ? number_format($effMiu, 2) . '%' : 'N/A') . ($effMissingPct > 0 ? ' • Missing: ' . number_format($effMissingPct, 1) . '%' : '')" />
-            <x-admin.kpi-card label="Origin &amp; Lineage" :value="$effAnimalOrigin ? 'Animal Origin' : 'Plant/UCO Only'" :alert="$effAnimalOrigin" :sub="$effCount . ' collections • ' . $effVendorsCount . ' vendors'" />
+            <x-admin.kpi-card label="Origin & Lineage" :value="$effAnimalOrigin ? 'Animal Origin' : 'Plant/UCO Only'" :alert="$effAnimalOrigin" :sub="$effCount . ' collections • ' . $effVendorsCount . ' vendors'" />
         </div>
 
         @if($hasCorrections)
@@ -85,8 +85,8 @@
         @endif
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Left Main Column (Sections 1-5 of FR-A11) -->
-            <div class="lg:col-span-8 space-y-6">
+            <!-- Main Full-Width Sections -->
+            <div class="lg:col-span-12 space-y-6 min-w-0">
                 <!-- Quality & Vendor Breakdown (FR-B01..B07) -->
                 <x-admin.panel>
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E7E3] mb-4">
@@ -269,9 +269,9 @@
                 </x-admin.panel>
             </div>
 
-            <!-- Right Column: Append-Only Batch Correction Panel (FR-A12, FR-A17, FR-A19) -->
-            <div class="lg:col-span-4" id="batch-correction-panel">
-                <x-admin.panel class="sticky top-6 shadow-sm border border-[#E6E7E3]">
+            <!-- Append-Only Batch Correction Panel (FR-A12, FR-A17, FR-A19) -->
+            <div class="lg:col-span-12 min-w-0" id="batch-correction-panel">
+                <x-admin.panel class="shadow-sm border border-[#E6E7E3]">
                     <div class="flex items-center gap-2 pb-3 border-b border-[#E6E7E3] mb-4">
                         <span class="w-7 h-7 rounded-full bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
