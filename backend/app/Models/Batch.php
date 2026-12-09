@@ -99,6 +99,13 @@ class Batch extends Model
         return $this->hasMany(RetainedSample::class, 'batch_id')->orderByDesc('id');
     }
 
+    public function labResults(): HasMany
+    {
+        return $this->hasMany(LabResult::class, 'batch_id')
+            ->orderByDesc('test_date')
+            ->orderByDesc('id');
+    }
+
     public function modeLabel(): string
     {
         return $this->mode === 'mass_balance' ? 'Mass Balance' : 'Segregated';

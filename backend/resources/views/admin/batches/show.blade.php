@@ -484,6 +484,186 @@
                 </div>
             </div>
         </x-admin.panel>
+
+        <!-- Lab Results & Field-vs-Lab Comparison (FR-D01..D12) -->
+        @php
+            $collectionLabResults = $batch->batchCollections
+                ->flatMap(fn ($bc) => $bc->collectionEvent?->labResults ?? collect())
+                ->unique('id')
+                ->sortByDesc('test_date');
+        @endphp
+        <x-admin.panel id="lab-results-panel" class="space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E7E3]">
+                <div>
+                    <h3 class="font-display font-bold text-base text-[#141513]">Lab Results &amp; Field vs Lab Comparison ({{ $batch->labResults->count() }})</h3>
+                    <p class="text-xs text-[#7A7D78]">Weighted Field FFA: <strong>{{ $effFfa !== null ? number_format($effFfa, 2) . '%' : 'N/A' }}</strong> • Weighted Field MIU: <strong>{{ $effMiu !== null ? number_format($effMiu, 2) . '%' : 'N/A' }}</strong></p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div class="lg:col-span-7 space-y-3 min-w-0">
+                    @forelse($batch->labResults as $lab)
+                        @php
+                            $ffaDiff = ($lab->ffa_percent !== null && $effFfa !== null) ? round($lab->ffa_percent - $effFfa, 2) : null;
+                            $miuDiff = ($lab->miu_percent !== null && $effMiu !== null) ? round($lab->miu_percent - $effMiu, 2) : null;
+                        @endphp
+                        <div class="p-4 rounded-2xl border border-[#E6E7E3] {{ $lab->isSuperseded() ? 'bg-[#F5F5F3]/70 opacity-70' : 'bg-[#F9FAF8]' }} space-y-2.5">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-mono text-xs font-bold text-[#141513]">{{ $lab->test_date?->format('d M Y') }}</span>
+                                        <x-admin.badge tone="volt">{{ $lab->sourceLabel() }}</x-admin.badge>
+                                        <x-admin.badge tone="{{ $lab->isSuperseded() ? 'amber' : 'green' }}">{{ $lab->isSuperseded() ? 'Superseded' : 'Current' }}</x-admin.badge>
+                                    </div>
+                                    <div class="text-xs text-[#5D5F5B] flex flex-wrap gap-x-4 gap-y-1 font-mono">
+                                        <span>FFA: <strong>{{ $lab->ffa_percent !== null ? number_format($lab->ffa_percent, 2) . '%' : '—' }}</strong>
+                                            @if($ffaDiff !== null) <span class="text-[11px] text-[#7A7D78]">({{ $ffaDiff >= 0 ? '+' : '' }}{{ number_format($ffaDiff, 2) }}% vs field)</span> @endif
+                                        </span>
+                                        <span>MIU: <strong>{{ $lab->miu_percent !== null ? number_format($lab->miu_percent, 2) . '%' : '—' }}</strong>
+                                            @if($miuDiff !== null) <span class="text-[11px] text-[#7A7D78]">({{ $miuDiff >= 0 ? '+' : '' }}{{ number_format($miuDiff, 2) }}% vs field)</span> @endif
+                                        </span>
+                                        <span>KF Water: <strong>{{ $lab->karl_fischer_percent !== null ? number_format($lab->karl_fischer_percent, 2) . '%' : '—' }}</strong></span>
+                                    </div>
+                                    <div class="text-[11px] text-[#7A7D78]">
+                                        @if($lab->lab_name) Lab: <strong>{{ $lab->lab_name }}</strong> • @endif
+                                        @if($lab->report_ref) Ref: <span class="font-mono">{{ $lab->report_ref }}</span> • @endif
+                                        @if($lab->lab_fee_ghs !== null) Fee: GHS {{ number_format($lab->lab_fee_ghs, 2) }} • @endif
+                                        By {{ $lab->creator?->name ?? 'Admin' }}
+                                    </div>
+                                    @if($lab->certificate_path)
+                                        <div><a href="{{ route('admin.lab-results.certificate', $lab) }}" class="text-xs font-bold underline text-[#141513]">Download Certificate ({{ $lab->certificate_original_name }})</a></div>
+                                    @else
+                                        <div class="text-[11px] text-[#7A7D78]">No certificate</div>
+                                    @endif
+                                </div>
+                                @if(!$lab->isSuperseded())
+                                    <button type="button"
+                                            onclick="document.getElementById('supersede-lab-{{ $lab->id }}').classList.toggle('hidden')"
+                                            class="px-3 py-1.5 rounded-full bg-white border border-[#E6E7E3] text-xs font-bold text-[#141513] hover:border-[#1A1C19]">
+                                        Supersede
+                                    </button>
+                                @endif
+                            </div>
+
+                            @if(!$lab->isSuperseded())
+                                <form id="supersede-lab-{{ $lab->id }}" method="POST" action="{{ route('admin.lab-results.store') }}" enctype="multipart/form-data"
+                                      class="hidden pt-3 border-t border-[#E6E7E3] space-y-2.5">
+                                    @csrf
+                                    <input type="hidden" name="batch_id" value="{{ $batch->id }}">
+                                    <input type="hidden" name="supersedes_lab_result_id" value="{{ $lab->id }}">
+                                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                        <input type="number" step="0.01" min="0" max="100" name="ffa_percent" placeholder="New FFA %" class="px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                        <input type="number" step="0.01" min="0" max="100" name="miu_percent" placeholder="New MIU %" class="px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                        <input type="number" step="0.01" min="0" max="100" name="karl_fischer_percent" placeholder="New KF %" class="px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <select name="test_source" required class="px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                            <option value="gsa">GSA</option>
+                                            <option value="private_lab">Private Lab</option>
+                                            <option value="in_house">In-house (Karl Fischer)</option>
+                                        </select>
+                                        <input type="date" name="test_date" value="{{ now()->toDateString() }}" max="{{ now()->toDateString() }}" required class="px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                    </div>
+                                    <input type="text" name="lab_name" placeholder="Lab Name (required if Private Lab)" class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                    <input type="file" name="certificate" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-xs">
+                                    <input type="text" name="supersede_reason" required minlength="5" placeholder="Reason for superseding (min 5 chars)..." class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                    <button type="submit" class="px-4 py-1.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold">Save Corrected Lab Result</button>
+                                </form>
+                            @endif
+                        </div>
+                    @empty
+                        <div class="p-6 text-center text-xs text-[#7A7D78] bg-[#F5F5F3] rounded-2xl">
+                            No lab results recorded for this batch yet.
+                        </div>
+                    @endforelse
+
+                    @if($collectionLabResults->isNotEmpty())
+                        <div class="pt-3 border-t border-[#E6E7E3] space-y-2">
+                            <div class="text-xs font-bold text-[#141513]">Pre-Blend Lab Results (From Contributing Collections)</div>
+                            @foreach($collectionLabResults as $cLab)
+                                <div class="p-3 rounded-xl bg-[#F5F5F3] text-xs flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <a href="{{ route('admin.events.show', $cLab->collection_event_id) }}" class="font-mono font-bold underline">From Collection #{{ $cLab->collection_event_id }}</a>
+                                        • {{ $cLab->test_date?->format('d M Y') }} • {{ $cLab->sourceLabel() }}
+                                    </div>
+                                    <div class="font-mono">
+                                        FFA: {{ $cLab->ffa_percent !== null ? number_format($cLab->ffa_percent, 2) . '%' : '—' }} |
+                                        MIU: {{ $cLab->miu_percent !== null ? number_format($cLab->miu_percent, 2) . '%' : '—' }}
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                <div class="lg:col-span-5 min-w-0">
+                    <form method="POST" action="{{ route('admin.lab-results.store') }}" enctype="multipart/form-data"
+                          class="p-4 rounded-2xl border border-[#E6E7E3] bg-[#F9FAF8] space-y-3">
+                        @csrf
+                        <input type="hidden" name="batch_id" value="{{ $batch->id }}">
+                        <h4 class="font-display font-bold text-sm text-[#141513]">Record Batch Lab Result</h4>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">FFA %</label>
+                                <input type="number" step="0.01" min="0" max="100" name="ffa_percent" value="{{ old('ffa_percent') }}" placeholder="0–100"
+                                       class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">MIU %</label>
+                                <input type="number" step="0.01" min="0" max="100" name="miu_percent" value="{{ old('miu_percent') }}" placeholder="0–100"
+                                       class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Karl Fischer %</label>
+                                <input type="number" step="0.01" min="0" max="100" name="karl_fischer_percent" value="{{ old('karl_fischer_percent') }}" placeholder="Water %"
+                                       class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Test Source *</label>
+                                <select name="test_source" required class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                                    <option value="gsa">GSA</option>
+                                    <option value="private_lab">Private Lab</option>
+                                    <option value="in_house">In-house (Karl Fischer)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Test Date *</label>
+                                <input type="date" name="test_date" value="{{ old('test_date', now()->toDateString()) }}" max="{{ now()->toDateString() }}" required
+                                       class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Lab Name</label>
+                                <input type="text" name="lab_name" value="{{ old('lab_name') }}" placeholder="Required if Private Lab"
+                                       class="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Report Ref / Lab Fee (GHS)</label>
+                                <div class="grid grid-cols-2 gap-1.5">
+                                    <input type="text" name="report_ref" value="{{ old('report_ref') }}" placeholder="Ref #" class="w-full px-2.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                    <input type="number" step="0.01" min="0" name="lab_fee_ghs" value="{{ old('lab_fee_ghs') }}" placeholder="GHS" class="w-full px-2.5 py-2 rounded-xl bg-white border border-[#E6E7E3] text-xs font-mono">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-semibold text-[#5D5F5B] mb-1">Certificate (PDF/JPG/PNG, required for GSA/Private)</label>
+                            <input type="file" name="certificate" accept=".pdf,.jpg,.jpeg,.png" class="w-full text-xs">
+                        </div>
+
+                        <button type="submit" class="w-full py-2.5 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold hover:opacity-95 transition">
+                            Save Lab Result
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </x-admin.panel>
     </div>
 
     <script>

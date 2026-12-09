@@ -205,6 +205,10 @@ class BatchController extends Controller
             'retainedSamples.takenByUser',
             'retainedSamples.histories.storageLocation',
             'retainedSamples.histories.actor',
+            'labResults.creator',
+            'labResults.supersededBy',
+            'batchCollections.collectionEvent.labResults.creator',
+            'batchCollections.collectionEvent.labResults.supersededBy',
         ]);
 
         $effectiveLineage = $this->batchService->effectiveLineageRows($batch);

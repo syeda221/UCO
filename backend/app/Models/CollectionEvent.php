@@ -174,4 +174,11 @@ class CollectionEvent extends Model
     {
         return $this->hasMany(BatchCorrectionLine::class, 'collection_event_id');
     }
+
+    public function labResults(): HasMany
+    {
+        return $this->hasMany(LabResult::class, 'collection_event_id')
+            ->orderByDesc('test_date')
+            ->orderByDesc('id');
+    }
 }

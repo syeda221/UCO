@@ -88,6 +88,13 @@
                                 'fill' => false,
                             ],
                             [
+                                'route' => 'admin.lab-results.index',
+                                'match' => 'admin.lab-results.*',
+                                'label' => 'Lab Results',
+                                'icon' => '<path d="M9 3h6"/><path d="M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/>',
+                                'fill' => false,
+                            ],
+                            [
                                 'route' => 'admin.collectors.index',
                                 'match' => 'admin.collectors.*',
                                 'label' => 'Collectors',
