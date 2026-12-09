@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BatchEffectiveResult;
+use App\Models\RetainedSample;
 use App\Models\StorageLocation;
 use App\Services\AuditService;
 use App\Services\BatchService;
@@ -33,7 +34,14 @@ class StorageLocationController extends Controller
             $stockByLocation[$loc->id] = $this->batchService->currentLitersInLocation($loc->id);
         }
 
-        return view('admin.storage-locations.index', compact('locations', 'stockByLocation'));
+        $activeSamplesByLocation = RetainedSample::query()
+            ->with(['batch', 'storageLocation', 'histories.storageLocation'])
+            ->orderByDesc('id')
+            ->get()
+            ->filter(fn (RetainedSample $s) => $s->effectiveStatus() !== 'used_up')
+            ->groupBy(fn (RetainedSample $s) => $s->effectiveStorageLocation()?->id);
+
+        return view('admin.storage-locations.index', compact('locations', 'stockByLocation', 'activeSamplesByLocation'));
     }
 
     public function store(Request $request): RedirectResponse

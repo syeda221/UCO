@@ -101,10 +101,30 @@
                                             <x-admin.badge tone="{{ $loc->is_active ? 'green' : 'red' }}">{{ $loc->is_active ? 'Active' : 'Inactive' }}</x-admin.badge>
                                         </div>
                                         <div class="text-xs text-[#7A7D78] mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                                            <span>Batches: <strong class="text-[#141513]">{{ $loc->batches_count }}</strong></span>
-                                            <span>Current Stock: <strong class="{{ $overCapacity ? 'text-amber-700' : 'text-[#141513]' }}">{{ number_format($currentLiters, 2) }} L</strong></span>
-                                            <span>Capacity: <strong class="text-[#141513]">{{ $loc->capacity_liters ? number_format($loc->capacity_liters, 0) . ' L' : 'Unlimited' }}</strong></span>
+                                            @if($loc->type === 'sample_store')
+                                                @php $locSamples = $activeSamplesByLocation->get($loc->id, collect()); @endphp
+                                                <span>Active Samples: <strong class="text-[#141513]">{{ $locSamples->count() }}</strong></span>
+                                                <span>Type: <strong class="text-[#141513]">Retained Sample Bottles</strong></span>
+                                            @else
+                                                <span>Batches: <strong class="text-[#141513]">{{ $loc->batches_count }}</strong></span>
+                                                <span>Current Stock: <strong class="{{ $overCapacity ? 'text-amber-700' : 'text-[#141513]' }}">{{ number_format($currentLiters, 2) }} L</strong></span>
+                                                <span>Capacity: <strong class="text-[#141513]">{{ $loc->capacity_liters ? number_format($loc->capacity_liters, 0) . ' L' : 'Unlimited' }}</strong></span>
+                                            @endif
                                         </div>
+                                        @if($loc->type === 'sample_store')
+                                            @php $locSamples = $activeSamplesByLocation->get($loc->id, collect()); @endphp
+                                            @if($locSamples->isNotEmpty())
+                                                <div class="mt-2 flex flex-wrap gap-1.5">
+                                                    @foreach($locSamples as $smp)
+                                                        <a href="{{ route('admin.batches.show', $smp->batch_id) }}"
+                                                           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E6E7E3] text-[11px] font-mono text-[#141513] hover:border-[#1A1C19] transition">
+                                                            <span class="font-bold">{{ $smp->effectiveSampleId() }}</span>
+                                                            <span class="text-[#7A7D78]">({{ $smp->batch?->batch_code }})</span>
+                                                        </a>
+                                                    @endforeach
+                                                </div>
+                                            @endif
+                                        @endif
                                         @if($loc->notes)
                                             <div class="text-[11px] text-[#5D5F5B] mt-1.5">{{ $loc->notes }}</div>
                                         @endif
