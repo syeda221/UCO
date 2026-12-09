@@ -84,9 +84,33 @@
             </div>
         @endif
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Main Full-Width Sections -->
-            <div class="lg:col-span-12 space-y-6 min-w-0">
+        <!-- Clean Tab Navigation -->
+        <div class="flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white border border-[#E6E7E3] shadow-sm">
+            <button type="button" onclick="showBatchTab('overview')" data-tab-btn="overview"
+                    class="batch-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition bg-[#1A1C19] text-[#B6F500]">
+                Overview &amp; Quality
+            </button>
+            <button type="button" onclick="showBatchTab('collections')" data-tab-btn="collections"
+                    class="batch-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition text-[#5D5F5B] hover:bg-[#F5F5F3]">
+                Collections ({{ $activeRows->count() }})
+            </button>
+            <button type="button" onclick="showBatchTab('samples')" data-tab-btn="samples"
+                    class="batch-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition text-[#5D5F5B] hover:bg-[#F5F5F3]">
+                Retained Samples ({{ $batch->retainedSamples->count() }})
+            </button>
+            <button type="button" onclick="showBatchTab('lab')" data-tab-btn="lab"
+                    class="batch-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition text-[#5D5F5B] hover:bg-[#F5F5F3]">
+                Lab Results ({{ $batch->labResults->count() }})
+            </button>
+            <button type="button" onclick="showBatchTab('corrections')" data-tab-btn="corrections"
+                    class="batch-tab-btn px-4 py-2 rounded-xl text-xs font-bold transition text-[#5D5F5B] hover:bg-[#F5F5F3]">
+                Corrections &amp; Audit ({{ $batch->corrections->count() }})
+            </button>
+        </div>
+
+        <div class="space-y-6">
+            <!-- TAB 1: Overview & Quality -->
+            <div data-batch-tab="overview" class="space-y-6">
                 <!-- Quality & Vendor Breakdown (FR-B01..B07) -->
                 <x-admin.panel>
                     <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E7E3] mb-4">
@@ -150,7 +174,10 @@
                         </table>
                     </div>
                 </x-admin.panel>
+            </div>
 
+            <!-- TAB 2: Collections -->
+            <div data-batch-tab="collections" class="hidden space-y-6">
                 <!-- Collections & Lineage Table (FR-A13, FR-A18) -->
                 <x-admin.panel>
                     <h3 class="font-display font-bold text-base text-[#141513] mb-3">Contributing Collections ({{ count($effectiveLineage) }})</h3>
@@ -210,23 +237,10 @@
                         </table>
                     </div>
                 </x-admin.panel>
+            </div>
 
-                <!-- Upcoming Phase 2 Module Placeholders (FR-A11 sections cleanly prepared) -->
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <x-admin.panel class="bg-[#F9FAF8]">
-                        <div class="text-xs font-bold text-[#141513]">Lab Results (Module D)</div>
-                        <p class="text-[11px] text-[#7A7D78] mt-1">GSA, Private Lab &amp; Karl Fischer certificate uploads will attach here next.</p>
-                    </x-admin.panel>
-                    <x-admin.panel class="bg-[#F9FAF8]">
-                        <div class="text-xs font-bold text-[#141513]">Retained Samples (Module C)</div>
-                        <p class="text-[11px] text-[#7A7D78] mt-1">Sample ID &amp; Sample Store tracking will attach here next.</p>
-                    </x-admin.panel>
-                    <x-admin.panel class="bg-[#F9FAF8]">
-                        <div class="text-xs font-bold text-[#141513]">Stock Ledger (Module F)</div>
-                        <p class="text-[11px] text-[#7A7D78] mt-1">Batch In, Loss, Reversal &amp; Period Reconciliation entries attach here next.</p>
-                    </x-admin.panel>
-                </div>
-
+            <!-- TAB 5: Corrections & Audit -->
+            <div data-batch-tab="corrections" class="hidden space-y-6">
                 <!-- Batch Correction History + Status History + Audit Trail -->
                 <x-admin.panel>
                     <h3 class="font-display font-bold text-base text-[#141513] mb-3">Corrections, Status History &amp; Audit Trail</h3>
@@ -336,9 +350,10 @@
                     </form>
                 </x-admin.panel>
             </div>
-        </div>
+            </div>
 
-        <!-- Retained Samples Section (FR-C01..C07) -->
+        <!-- TAB 3: Retained Samples Section (FR-C01..C07) -->
+        <div data-batch-tab="samples" class="hidden">
         <x-admin.panel id="retained-samples-panel" class="space-y-5">
             <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E7E3]">
                 <div>
@@ -484,8 +499,10 @@
                 </div>
             </div>
         </x-admin.panel>
+        </div>
 
-        <!-- Lab Results & Field-vs-Lab Comparison (FR-D01..D12) -->
+        <!-- TAB 4: Lab Results & Field-vs-Lab Comparison (FR-D01..D12) -->
+        <div data-batch-tab="lab" class="hidden">
         @php
             $collectionLabResults = $batch->batchCollections
                 ->flatMap(fn ($bc) => $bc->collectionEvent?->labResults ?? collect())
@@ -664,9 +681,34 @@
                 </div>
             </div>
         </x-admin.panel>
+        </div>
+        </div>
     </div>
 
     <script>
+        function showBatchTab(name) {
+            document.querySelectorAll('[data-batch-tab]').forEach(el => {
+                el.classList.toggle('hidden', el.getAttribute('data-batch-tab') !== name);
+            });
+            document.querySelectorAll('[data-tab-btn]').forEach(btn => {
+                const active = btn.getAttribute('data-tab-btn') === name;
+                btn.classList.toggle('bg-[#1A1C19]', active);
+                btn.classList.toggle('text-[#B6F500]', active);
+                btn.classList.toggle('text-[#5D5F5B]', !active);
+                btn.classList.toggle('hover:bg-[#F5F5F3]', !active);
+            });
+            try { sessionStorage.setItem('batch_tab_{{ $batch->id }}', name); } catch (e) {}
+        }
+        (function () {
+            const hash = window.location.hash;
+            if (hash === '#retained-samples-panel') return showBatchTab('samples');
+            if (hash === '#lab-results-panel') return showBatchTab('lab');
+            if (hash === '#batch-correction-panel') return showBatchTab('corrections');
+            try {
+                const saved = sessionStorage.getItem('batch_tab_{{ $batch->id }}');
+                if (saved) showBatchTab(saved);
+            } catch (e) {}
+        })();
         function syncCorrectionFields() {
             const type = document.getElementById('corr_type')?.value || 'change_liters';
             const colWrap = document.getElementById('corr_collection_wrap');
