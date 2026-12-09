@@ -35,6 +35,7 @@ Route::prefix('admin')
         Route::get('/vendors/create', [VendorController::class, 'create'])->name('vendors.create');
         Route::post('/vendors', [VendorController::class, 'store'])->name('vendors.store');
         Route::get('/vendors/{vendor}/edit', [VendorController::class, 'edit'])->name('vendors.edit');
+        Route::get('/vendors/{vendor}/history', [VendorController::class, 'history'])->name('vendors.history');
         Route::put('/vendors/{vendor}', [VendorController::class, 'update'])->name('vendors.update');
         Route::get('/vendors/{vendor}/iscc-doc', [VendorController::class, 'downloadIsccDoc'])->name('vendors.iscc-doc');
         Route::post('/vendors/{vendor}/documents', [VendorController::class, 'uploadDocument'])->name('vendors.documents.store');

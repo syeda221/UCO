@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Vendor;
 use App\Models\VendorDocument;
 use App\Services\AuditService;
+use App\Services\VendorHistoryService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -298,6 +299,18 @@ class VendorController extends Controller
         }
 
         return $redirect;
+    }
+
+    public function history(Request $request, Vendor $vendor, VendorHistoryService $historyService): View
+    {
+        $history = $historyService->buildHistory(
+            vendor: $vendor,
+            dateFrom: $request->input('date_from'),
+            dateTo: $request->input('date_to'),
+            grouping: (string) $request->input('grouping', 'month')
+        );
+
+        return view('admin.vendors.history', compact('vendor', 'history'));
     }
 
     public function uploadDocument(Request $request, Vendor $vendor): RedirectResponse
