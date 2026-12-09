@@ -218,7 +218,7 @@
                                class="flex-1 text-center px-3.5 py-2 rounded-full bg-[#1A1C19] text-white text-xs font-bold hover:bg-[#B6F500] hover:text-[#141513] transition">
                                 Edit Vendor
                             </a>
-                            <a href="{{ route('admin.events.index', ['vendor_id' => $vendor->id]) }}"
+                            <a href="{{ route('admin.vendors.history', $vendor) }}"
                                class="flex-1 text-center px-3.5 py-2 rounded-full bg-white border border-[#E6E7E3] text-[#141513] text-xs font-bold hover:bg-[#F5F5F3] transition">
                                 Pickups History
                             </a>
@@ -363,7 +363,7 @@
                                            class="px-3.5 py-1.5 rounded-full bg-[#1A1C19] text-white hover:bg-[#B6F500] hover:text-[#141513] transition">
                                             Edit
                                         </a>
-                                        <a href="{{ route('admin.events.index', ['vendor_id' => $vendor->id]) }}"
+                                        <a href="{{ route('admin.vendors.history', $vendor) }}"
                                            class="px-3.5 py-1.5 rounded-full bg-[#F5F5F3] text-[#141513] hover:bg-[#E6E7E3] transition">
                                             History
                                         </a>
