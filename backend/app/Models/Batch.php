@@ -106,6 +106,11 @@ class Batch extends Model
             ->orderByDesc('id');
     }
 
+    public function stockLedgerEntries(): HasMany
+    {
+        return $this->hasMany(StockLedgerEntry::class, 'batch_id');
+    }
+
     public function modeLabel(): string
     {
         return $this->mode === 'mass_balance' ? 'Mass Balance' : 'Segregated';

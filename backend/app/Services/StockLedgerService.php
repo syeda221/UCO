@@ -16,6 +16,33 @@ class StockLedgerService
 {
     public function __construct(private readonly AuditService $auditService) {}
 
+    public function backfillMissingBatchIns(): void
+    {
+        $batches = Batch::with('latestEffectiveResult')
+            ->whereDoesntHave('stockLedgerEntries', fn ($q) => $q->where('type', 'in'))
+            ->get();
+
+        foreach ($batches as $batch) {
+            $eff = $batch->latestEffectiveResult;
+            $locId = (int) ($eff?->storage_location_id ?? $batch->storage_location_id);
+            $liters = (float) ($eff?->total_liters ?? $batch->total_liters);
+            $kg = (float) ($eff?->total_kg ?? $batch->total_kg);
+            if ($liters <= 0) {
+                continue;
+            }
+
+            $this->recordBatchIn(
+                batch: $batch,
+                storageLocationId: $locId,
+                liters: $liters,
+                kg: $kg,
+                actorUserId: (int) $batch->created_by,
+                entryDate: $batch->created_at?->toDateString() ?? now()->toDateString(),
+                reason: "Backfilled stock In for {$batch->batch_code}."
+            );
+        }
+    }
+
     public function recordBatchIn(
         Batch $batch,
         int $storageLocationId,

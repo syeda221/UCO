@@ -18,6 +18,8 @@ class StockLedgerController extends Controller
 
     public function index(Request $request): View
     {
+        $this->ledgerService->backfillMissingBatchIns();
+
         $from = $request->input('date_from', now()->startOfMonth()->toDateString());
         $to = $request->input('date_to', now()->endOfMonth()->toDateString());
 
