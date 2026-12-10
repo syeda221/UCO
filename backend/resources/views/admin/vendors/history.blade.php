@@ -212,8 +212,9 @@
                     label: 'Collected Litres',
                     data: liters,
                     backgroundColor: aboveFlags.map(a => a ? '#F59E0B' : '#1A1C19'),
-                    borderRadius: 8,
-                    maxBarThickness: 38,
+                    borderRadius: 10,
+                    borderSkipped: false,
+                    maxBarThickness: 34,
                 }];
 
                 if (expectedMonthly !== null) {
@@ -229,18 +230,36 @@
                     });
                 }
 
+                const commonGrid = { color: '#F0F1EE', drawTicks: false };
+                const commonLegend = {
+                    display: true,
+                    position: 'bottom',
+                    labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, boxHeight: 8, padding: 16, font: { size: 11, weight: '600' }, color: '#5D5F5B' }
+                };
+
                 new Chart(document.getElementById('vendorVolumeChart'), {
                     type: 'bar',
                     data: { labels, datasets: volDatasets },
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: { legend: { display: true, position: 'bottom' } },
-                        scales: { y: { beginAtZero: true } }
+                        plugins: { legend: commonLegend },
+                        scales: {
+                            x: { grid: { display: false }, border: { display: false }, ticks: { color: '#7A7D78', font: { size: 11 } } },
+                            y: { beginAtZero: true, grid: commonGrid, border: { display: false }, ticks: { color: '#7A7D78', font: { size: 11 }, callback: v => v + ' L' } }
+                        }
                     }
                 });
 
-                new Chart(document.getElementById('vendorQualityChart'), {
+                const qCtx = document.getElementById('vendorQualityChart').getContext('2d');
+                const ffaGrad = qCtx.createLinearGradient(0, 0, 0, 240);
+                ffaGrad.addColorStop(0, 'rgba(26, 28, 25, 0.14)');
+                ffaGrad.addColorStop(1, 'rgba(26, 28, 25, 0.0)');
+                const miuGrad = qCtx.createLinearGradient(0, 0, 0, 240);
+                miuGrad.addColorStop(0, 'rgba(101, 163, 13, 0.18)');
+                miuGrad.addColorStop(1, 'rgba(101, 163, 13, 0.0)');
+
+                new Chart(qCtx, {
                     type: 'line',
                     data: {
                         labels,
@@ -249,16 +268,26 @@
                                 label: 'Field FFA %',
                                 data: periods.map(p => p.weighted_ffa),
                                 borderColor: '#1A1C19',
-                                backgroundColor: '#1A1C19',
-                                tension: 0.25,
+                                backgroundColor: ffaGrad,
+                                fill: true,
+                                borderWidth: 2.5,
+                                pointRadius: 4,
+                                pointHoverRadius: 6,
+                                pointBackgroundColor: '#1A1C19',
+                                tension: 0.35,
                                 spanGaps: false,
                             },
                             {
                                 label: 'Field MIU %',
                                 data: periods.map(p => p.weighted_miu),
                                 borderColor: '#65A30D',
-                                backgroundColor: '#65A30D',
-                                tension: 0.25,
+                                backgroundColor: miuGrad,
+                                fill: true,
+                                borderWidth: 2.5,
+                                pointRadius: 4,
+                                pointHoverRadius: 6,
+                                pointBackgroundColor: '#65A30D',
+                                tension: 0.35,
                                 spanGaps: false,
                             },
                             {
@@ -275,8 +304,11 @@
                     options: {
                         responsive: true,
                         maintainAspectRatio: false,
-                        plugins: { legend: { display: true, position: 'bottom' } },
-                        scales: { y: { beginAtZero: true } }
+                        plugins: { legend: commonLegend },
+                        scales: {
+                            x: { grid: { display: false }, border: { display: false }, ticks: { color: '#7A7D78', font: { size: 11 } } },
+                            y: { beginAtZero: true, grid: commonGrid, border: { display: false }, ticks: { color: '#7A7D78', font: { size: 11 }, callback: v => v + '%' } }
+                        }
                     }
                 });
             })();
