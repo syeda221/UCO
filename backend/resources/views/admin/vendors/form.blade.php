@@ -5,12 +5,12 @@
 
 @section('header_actions')
     @if($isEdit)
-        <a href="{{ route('admin.events.index', ['vendor_id' => $vendor->id]) }}"
-           class="px-4 py-2 rounded-full bg-[#B6F500] text-[#141513] text-xs font-bold inline-flex items-center gap-2 shadow-sm hover:brightness-95 transition">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <a href="{{ route('admin.vendors.history', $vendor) }}"
+           class="px-3.5 py-1.5 rounded-lg bg-[#B6F500] text-[#141513] text-xs font-bold inline-flex items-center gap-1.5 shadow-xs hover:brightness-95 transition">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
             </svg>
-            <span>Collection History &rarr;</span>
+            <span>History &amp; Trends &rarr;</span>
         </a>
     @endif
 @endsection
@@ -22,8 +22,8 @@
                 ? min(100, round(($profileStats['month_liters'] / $profileStats['expected_liters']) * 100))
                 : 0;
         @endphp
-        <div class="max-w-5xl bg-[#1A1C19] text-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 mb-6 shadow-md">
-            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div class="max-w-6xl bg-[#1A1C19] text-white rounded-xl p-4 mb-4 shadow-xs">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
                 <div class="flex items-center gap-3">
                     <div class="w-11 h-11 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
                         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">

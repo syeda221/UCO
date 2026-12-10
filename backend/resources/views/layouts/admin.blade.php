@@ -9,31 +9,31 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen antialiased text-[13px]">
+<body class="bg-[#F5F5F3] text-[#141513] min-h-screen antialiased text-[13px]">
     <div class="flex min-h-screen overflow-x-hidden">
         <!-- Mobile Sidebar Backdrop -->
         <div id="admin-sidebar-backdrop"
              onclick="toggleAdminSidebar(false)"
-             class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+             class="fixed inset-0 bg-[#141513]/40 z-30 hidden lg:hidden"></div>
 
-        <!-- Enterprise ERP Left Sidebar -->
+        <!-- Compact Brand Left Sidebar -->
         <aside id="admin-sidebar"
-               class="fixed inset-y-0 left-0 z-40 w-56 max-w-[85vw] bg-white border-r border-slate-200 flex flex-col justify-between p-3 shrink-0 overflow-y-auto -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200">
+               class="fixed inset-y-0 left-0 z-40 w-56 max-w-[85vw] bg-white border-r border-[#E6E7E3] flex flex-col justify-between p-3 shrink-0 overflow-y-auto -translate-x-full lg:translate-x-0 lg:static transition-transform duration-200">
             <div>
                 <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.5 px-2 py-1.5 mb-4 group">
-                    <div class="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center shrink-0">
-                        <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <div class="w-8 h-8 rounded-lg bg-[#1A1C19] flex items-center justify-center shrink-0">
+                        <svg class="w-4 h-4 text-[#B6F500]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
                             <path d="M12 18a4 4 0 0 1-4-4"/>
                         </svg>
                     </div>
                     <div class="min-w-0 flex-1">
-                        <div class="font-display font-bold text-sm leading-tight text-slate-900">UCO Trace</div>
-                        <div class="text-[10px] text-slate-500 font-medium">Enterprise Console</div>
+                        <div class="font-display font-extrabold text-sm leading-tight text-[#141513]">UCO Trace</div>
+                        <div class="text-[10px] text-[#7A7D78] font-medium">Admin Console</div>
                     </div>
                 </a>
 
-                <div class="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">Operations</div>
+                <div class="px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#7A7D78]">Operations</div>
 
                 <nav class="space-y-0.5 text-xs font-medium">
                     @php
@@ -128,9 +128,9 @@
                     @foreach($navItems as $item)
                         @php $isActive = request()->routeIs($item['match']); @endphp
                         <a href="{{ route($item['route']) }}"
-                           class="group flex items-center justify-between px-2.5 py-1.5 rounded-md transition-colors {{ $isActive ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+                           class="group flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors {{ $isActive ? 'bg-[#1A1C19] text-white' : 'text-[#5D5F5B] hover:bg-[#F5F5F3] hover:text-[#141513]' }}">
                             <span class="flex items-center gap-2.5">
-                                <span class="w-6 h-6 rounded flex items-center justify-center transition-colors {{ $isActive ? 'bg-emerald-500/20 text-emerald-400' : 'text-slate-500 group-hover:text-slate-900' }}">
+                                <span class="w-6 h-6 rounded-md flex items-center justify-center transition-colors {{ $isActive ? 'bg-[#B6F500] text-[#141513]' : 'bg-[#F5F5F3] text-[#5D5F5B] group-hover:bg-[#B6F500]/30 group-hover:text-[#141513]' }}">
                                     <svg class="w-4 h-4" viewBox="0 0 24 24" fill="{{ $item['fill'] ? 'currentColor' : 'none' }}" stroke="{{ $item['fill'] ? 'none' : 'currentColor' }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                         {!! $item['icon'] !!}
                                     </svg>
