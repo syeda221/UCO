@@ -68,159 +68,56 @@
         $peakPt = $chartPoints[$peakIndex] ?? ['x' => 350, 'y' => 158, 'liters' => 0, 'label' => 'Today'];
     @endphp
 
-    <!-- Row 1: High-Contrast Stitch Telemetry Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
-        <!-- Card 1: Vibrant Volt Hero Card with Subtle Radial Accent -->
-        <div class="relative overflow-hidden bg-[#B6F500] text-[#141513] rounded-[24px] p-6 shadow-sm flex flex-col justify-between">
-            <div class="absolute -right-8 -bottom-8 w-36 h-36 rounded-full bg-white/25 pointer-events-none"></div>
-            <div class="relative z-10 flex items-start justify-between gap-3">
-                <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#141513]/75">Total Volume Collected</div>
-                    <div class="font-display font-extrabold text-3xl mt-2 tracking-tight">
-                        {{ number_format($totalLiters, 1) }} <span class="text-base font-bold">L</span>
-                    </div>
-                </div>
-                <div class="w-11 h-11 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0 shadow-sm">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
-                    </svg>
-                </div>
-            </div>
-            <div class="relative z-10 mt-5 flex flex-wrap items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1A1C19] text-[#B6F500] text-[11px] font-bold">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#B6F500]"></span>
-                    Verified collected volume
-                </span>
-                <span class="text-xs font-extrabold text-[#141513]">~{{ number_format($totalLiters * 0.92, 0) }} kg</span>
-            </div>
-        </div>
-
-        <!-- Card 2: Active Vendors + Tier Distribution Bar -->
-        <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
-            <div class="flex items-start justify-between gap-3">
-                <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Active Vendors</div>
-                    <div class="font-display font-extrabold text-3xl mt-2 text-[#141513]">
-                        {{ $activeVendorsCount }} <span class="text-base font-semibold text-[#7A7D78]">/ {{ $totalVendorsCount }}</span>
-                    </div>
-                </div>
-                <div class="w-11 h-11 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                        <polyline points="9 22 9 12 15 12 15 22"/>
-                    </svg>
-                </div>
-            </div>
-            <div class="mt-4 space-y-2">
-                <div class="w-full h-1.5 rounded-full bg-[#F5F5F3] overflow-hidden flex">
-                    <div class="h-full bg-[#1A1C19]" style="width: {{ round(($hotelCount / $tierTotal) * 100) }}%"></div>
-                    <div class="h-full bg-[#B6F500]" style="width: {{ round(($restCount / $tierTotal) * 100) }}%"></div>
-                    <div class="h-full bg-amber-400" style="width: {{ round(($streetCount / $tierTotal) * 100) }}%"></div>
-                </div>
-                <div class="flex flex-wrap gap-1.5 text-[11px] font-bold">
-                    <span class="px-2.5 py-0.5 rounded-full bg-[#F5F5F3] text-[#141513]">Hotels: {{ $hotelCount }}</span>
-                    <span class="px-2.5 py-0.5 rounded-full bg-[#B6F500]/30 text-[#141513]">Rest: {{ $restCount }}</span>
-                    <span class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800">Street: {{ $streetCount }}</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Card 3: Pickups Today & Active QR -->
-        <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
-            <div class="flex items-start justify-between gap-3">
-                <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Pickups Today</div>
-                    <div class="font-display font-extrabold text-3xl mt-2 text-[#141513]">{{ $todayPickupsCount }}</div>
-                </div>
-                <div class="w-11 h-11 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
-                        <rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 4h3v3h-3z"/>
-                    </svg>
-                </div>
-            </div>
-            <div class="mt-4 flex items-center justify-between gap-2">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#B6F500]/25 text-[#141513] text-[11px] font-bold">
-                    <span class="w-1.5 h-1.5 rounded-full bg-[#1A1C19]"></span>
-                    {{ $activeContainersCount }} active QR containers
-                </span>
-                <a href="{{ route('admin.containers.index') }}" class="text-xs font-bold underline text-[#141513]">QR</a>
-            </div>
-        </div>
-
-        <!-- Card 4: Compliance & Field Alerts -->
-        <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)] flex flex-col justify-between">
-            <div class="flex items-start justify-between gap-3">
-                <div>
-                    <div class="text-xs font-bold uppercase tracking-wider text-[#7A7D78]">Compliance &amp; Alerts</div>
-                    <div class="font-display font-extrabold text-3xl mt-2 {{ $totalComplianceAlerts > 0 ? 'text-amber-700' : 'text-[#141513]' }}">
-                        {{ $totalComplianceAlerts }}
-                    </div>
-                </div>
-                <div class="w-11 h-11 rounded-2xl {{ $totalComplianceAlerts > 0 ? 'bg-amber-100 text-amber-800' : 'bg-[#B6F500]/35 text-[#141513]' }} flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
-                    </svg>
-                </div>
-            </div>
-            <div class="mt-4 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#5D5F5B]">
-                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $expiringMous->count() }} MOUs</span>
-                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $expiringIsccs->count() }} ISCC</span>
-                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $expiringDocsCount }} docs</span>
-                <span class="px-2 py-0.5 rounded-full bg-[#F5F5F3]">{{ $flaggedCount }} flags</span>
-            </div>
-        </div>
+    <!-- Row 1: Compact Executive KPI Strip -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
+        <x-admin.kpi-card
+            label="Total Volume Collected"
+            :value="number_format($totalLiters, 1) . ' L'"
+            :sub="'~' . number_format($totalLiters * 0.92, 0) . ' kg verified'"
+            variant="volt"
+        />
+        <x-admin.kpi-card
+            label="Active Vendors"
+            :value="$activeVendorsCount . ' / ' . $totalVendorsCount"
+            :sub="'Hotels: ' . $hotelCount . ' • Rest: ' . $restCount . ' • Street: ' . $streetCount"
+        />
+        <x-admin.kpi-card
+            label="Pickups Today"
+            :value="$todayPickupsCount"
+            :sub="$activeContainersCount . ' active QR containers'"
+            :href="route('admin.containers.index')"
+        />
+        <x-admin.kpi-card
+            label="Compliance & Alerts"
+            :value="$totalComplianceAlerts"
+            :sub="$expiringMous->count() . ' MOU • ' . $expiringIsccs->count() . ' ISCC • ' . $flaggedCount . ' flags'"
+            :alert="$totalComplianceAlerts > 0"
+        />
     </div>
 
-    <!-- Quick Operations Command Row -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 mb-6">
-        <a href="{{ route('admin.vendors.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <span class="w-8 h-8 rounded-xl bg-[#B6F500]/25 text-[#141513] flex items-center justify-center">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                </span>
-                <span class="text-xs font-bold text-[#141513]">Vendors Directory</span>
-            </div>
-            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+    <!-- Compact Quick Navigation Strip -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        <a href="{{ route('admin.vendors.index') }}" class="px-3 py-2 rounded-lg bg-white border border-[#E6E7E3] hover:border-[#1A1C19] transition flex items-center justify-between text-xs font-semibold text-[#141513]">
+            <span>Vendors Directory</span>
+            <span class="text-[#7A7D78]">&rarr;</span>
         </a>
-        <a href="{{ route('admin.containers.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/></svg>
-                </span>
-                <span class="text-xs font-bold text-[#141513]">Containers &amp; QR</span>
-            </div>
-            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+        <a href="{{ route('admin.containers.index') }}" class="px-3 py-2 rounded-lg bg-white border border-[#E6E7E3] hover:border-[#1A1C19] transition flex items-center justify-between text-xs font-semibold text-[#141513]">
+            <span>Containers &amp; QR</span>
+            <span class="text-[#7A7D78]">&rarr;</span>
         </a>
-        <a href="{{ route('admin.collectors.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <span class="w-8 h-8 rounded-xl bg-[#B6F500]/25 text-[#141513] flex items-center justify-center">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-                </span>
-                <span class="text-xs font-bold text-[#141513]">Field Collectors</span>
-            </div>
-            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+        <a href="{{ route('admin.collectors.index') }}" class="px-3 py-2 rounded-lg bg-white border border-[#E6E7E3] hover:border-[#1A1C19] transition flex items-center justify-between text-xs font-semibold text-[#141513]">
+            <span>Field Collectors</span>
+            <span class="text-[#7A7D78]">&rarr;</span>
         </a>
-        <a href="{{ route('admin.events.index') }}" class="px-4 py-3 rounded-2xl bg-white border border-[#E6E7E3] hover:border-[#B6F500] hover:shadow-sm transition flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <span class="w-8 h-8 rounded-xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                </span>
-                <span class="text-xs font-bold text-[#141513]">Collection Events</span>
-            </div>
-            <span class="text-xs font-bold text-[#7A7D78]">&rarr;</span>
+        <a href="{{ route('admin.events.index') }}" class="px-3 py-2 rounded-lg bg-white border border-[#E6E7E3] hover:border-[#1A1C19] transition flex items-center justify-between text-xs font-semibold text-[#141513]">
+            <span>Collection Events</span>
+            <span class="text-[#7A7D78]">&rarr;</span>
         </a>
     </div>
 
     @if(($expiringMous->count() + $expiringIsccs->count()) > 0)
-        <div class="mb-6 px-5 py-4 rounded-[22px] bg-[#1A1C19] text-white flex flex-wrap items-center justify-between gap-3 shadow-sm">
-            <div class="flex items-center gap-3 text-xs">
-                <span class="w-9 h-9 rounded-xl bg-amber-400 text-[#141513] flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-                    </svg>
-                </span>
+        <div class="mb-4 px-4 py-2.5 rounded-xl bg-[#1A1C19] text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2.5">
                 <div>
                     <span class="font-bold text-[#B6F500] uppercase tracking-wider">Expiry Attention:</span>
                     <span class="text-[#E6E7E3] ml-1">
