@@ -42,7 +42,7 @@
                     <div class="font-bold text-sm">No active retained sample recorded</div>
                     <div>Record a retained sample bottle (Sample ID + Sample Store location) for this batch. This reminder does not block operations.</div>
                 </div>
-                <a href="#retained-samples-panel" class="px-4 py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold">Record Sample</a>
+                <a href="#retained-samples-panel" onclick="showBatchTab('samples')" class="px-4 py-2 rounded-lg bg-[#1A1C19] text-[#B6F500] text-xs font-bold">Record Sample</a>
             </div>
         @endif
 
@@ -59,7 +59,7 @@
                         were later superseded by a Phase 1 correction record. Log a batch correction (`change_liters` / `remove_collection`) or log `source_reviewed` with a review note below.
                     </div>
                 </div>
-                <a href="#batch-correction-panel" class="px-4 py-2 rounded-full bg-[#1A1C19] text-[#B6F500] text-xs font-bold">Review / Correct</a>
+                <a href="#batch-correction-panel" onclick="showBatchTab('corrections')" class="px-4 py-2 rounded-lg bg-[#1A1C19] text-[#B6F500] text-xs font-bold">Review / Correct</a>
             </div>
         @endif
 
