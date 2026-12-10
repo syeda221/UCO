@@ -250,7 +250,7 @@
                                 $atDepotCount = $vendor->containers->where('custody_state', 'at_depot')->count();
                             @endphp
                             <tr class="hover:bg-[#F5F5F3]/60 transition align-middle">
-                                <td class="py-3.5 px-3 font-mono text-xs font-bold whitespace-nowrap">
+                                <td class="py-2.5 px-2 font-mono text-xs font-bold whitespace-nowrap">
                                     <div class="flex items-center gap-1.5">
                                         <span class="w-2 h-2 rounded-full shrink-0 {{ $vendor->is_active ? 'bg-[#B6F500]' : 'bg-red-400' }}"></span>
                                         <span>{{ $vendor->vendor_code }}</span>
@@ -261,7 +261,7 @@
                                         </div>
                                     @endif
                                 </td>
-                                <td class="py-3.5 px-3 min-w-[200px]">
+                                <td class="py-2.5 px-2">
                                     <div class="flex items-start gap-2.5">
                                         <span class="w-8 h-8 rounded-xl bg-[#B6F500]/25 text-[#141513] flex items-center justify-center shrink-0 mt-0.5">
                                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
