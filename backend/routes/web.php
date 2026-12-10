@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\LabResultController;
 use App\Http\Controllers\Admin\RetainedSampleController;
 use App\Http\Controllers\Admin\SettingController;
+use App\Http\Controllers\Admin\StockLedgerController;
 use App\Http\Controllers\Admin\StorageLocationController;
 use App\Http\Controllers\Admin\VendorController;
 use App\Http\Controllers\ConfirmController;
@@ -87,6 +88,11 @@ Route::prefix('admin')
         Route::get('/lab-results', [LabResultController::class, 'index'])->name('lab-results.index');
         Route::post('/lab-results', [LabResultController::class, 'store'])->name('lab-results.store');
         Route::get('/lab-results/{labResult}/certificate', [LabResultController::class, 'downloadCertificate'])->name('lab-results.certificate');
+
+        Route::get('/stock-ledger', [StockLedgerController::class, 'index'])->name('stock-ledger.index');
+        Route::post('/stock-ledger/loss', [StockLedgerController::class, 'storeLoss'])->name('stock-ledger.loss.store');
+        Route::post('/stock-ledger/{entry}/reverse', [StockLedgerController::class, 'reverse'])->name('stock-ledger.reverse');
+        Route::post('/stock-ledger/period-close', [StockLedgerController::class, 'closePeriod'])->name('stock-ledger.period-close');
 
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 

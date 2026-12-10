@@ -426,6 +426,15 @@ class BatchService
                 ipAddress: $ipAddress
             );
 
+            app(StockLedgerService::class)->recordBatchIn(
+                batch: $batch,
+                storageLocationId: $preview['location']->id,
+                liters: (float) $summary['total_liters'],
+                kg: (float) $summary['total_kg'],
+                actorUserId: $actorUserId,
+                entryDate: $now->toDateString()
+            );
+
             return $batch;
         });
     }
