@@ -85,7 +85,7 @@
             </x-admin.panel>
         @else
             <!-- Charts Row -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <x-admin.panel class="p-5 space-y-3">
                     <div class="flex items-center justify-between">
                         <div>
@@ -110,16 +110,6 @@
                     </div>
                     <div class="h-64">
                         <canvas id="vendorQualityChart"></canvas>
-                    </div>
-                </x-admin.panel>
-
-                <x-admin.panel class="p-5 space-y-3">
-                    <div>
-                        <h3 class="font-display font-bold text-sm text-[#141513]">Batch Allocation Split</h3>
-                        <p class="text-[11px] text-[#7A7D78]">How this vendor's collected oil is distributed across batches.</p>
-                    </div>
-                    <div class="h-64">
-                        <canvas id="vendorBatchPieChart"></canvas>
                     </div>
                 </x-admin.panel>
             </div>
@@ -319,37 +309,6 @@
                             x: { grid: { display: false }, border: { display: false }, ticks: { color: '#7A7D78', font: { size: 11 } } },
                             y: { beginAtZero: true, grid: commonGrid, border: { display: false }, ticks: { color: '#7A7D78', font: { size: 11 }, callback: v => v + '%' } }
                         }
-                    }
-                });
-
-                const batchRows = @json($batches);
-                const totalCollected = {{ (float) $totals['liters'] }};
-                const batchedSum = batchRows.reduce((acc, b) => acc + parseFloat(b.liters || 0), 0);
-                const unbatched = Math.max(0, Math.round((totalCollected - batchedSum) * 100) / 100);
-                const pieLabels = batchRows.map(b => b.batch_code);
-                const pieData = batchRows.map(b => parseFloat(b.liters || 0));
-                if (unbatched > 0 || pieLabels.length === 0) {
-                    pieLabels.push('Unbatched');
-                    pieData.push(unbatched);
-                }
-                const palette = ['#1A1C19', '#B6F500', '#65A30D', '#F59E0B', '#3B82F6', '#E5E7EB'];
-
-                new Chart(document.getElementById('vendorBatchPieChart'), {
-                    type: 'doughnut',
-                    data: {
-                        labels: pieLabels,
-                        datasets: [{
-                            data: pieData,
-                            backgroundColor: pieLabels.map((l, idx) => l === 'Unbatched' ? '#E5E7EB' : palette[idx % palette.length]),
-                            borderWidth: 2,
-                            borderColor: '#FFFFFF',
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        cutout: '64%',
-                        plugins: { legend: commonLegend }
                     }
                 });
             })();
