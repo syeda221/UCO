@@ -232,7 +232,7 @@
                         </span>
                         <h2 class="font-display font-bold text-base">Collector Sync Health</h2>
                     </div>
-                    <a href="{{ route('admin.collectors.index') }}" class="px-3 py-1 rounded-full bg-[#F5F5F3] text-xs font-bold text-[#141513] hover:bg-[#B6F500] transition">
+                    <a href="{{ route('admin.collectors.index') }}" class="px-3 py-1 rounded-lg bg-[#F5F5F3] text-xs font-bold text-[#141513] hover:bg-[#B6F500] transition whitespace-nowrap shrink-0">
                         Manage &rarr;
                     </a>
                 </div>
