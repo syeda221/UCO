@@ -341,7 +341,7 @@
                     ['Settings', route('admin.settings.index')],
                 ] as $cmd)
                     <a href="{{ $cmd[1] }}" data-cmd-item="{{ strtolower($cmd[0]) }}"
-                       class="block px-3 py-2 rounded-lg text-[#141513] font-medium hover:bg-[#1A1C19] hover:text-[#B6F500] transition">
+                       class="block px-3 py-2 rounded-lg text-[#141513] font-medium hover:!bg-[#1A1C19] hover:!text-[#B6F500] transition">
                         {{ $cmd[0] }}
                     </a>
                 @endforeach
@@ -349,6 +349,20 @@
         </div>
     </div>
     <script>
+        let cmdIdx = -1;
+        function visibleCmdItems() {
+            return Array.from(document.querySelectorAll('[data-cmd-item]')).filter(a => !a.classList.contains('hidden'));
+        }
+        function highlightCmdItem(idx) {
+            const items = visibleCmdItems();
+            items.forEach((a, i) => {
+                const active = i === idx;
+                a.classList.toggle('bg-[#1A1C19]', active);
+                a.classList.toggle('text-[#B6F500]', active);
+                a.classList.toggle('text-[#141513]', !active);
+            });
+            if (items[idx]) items[idx].scrollIntoView({ block: 'nearest' });
+        }
         function openCmdPalette() {
             const el = document.getElementById('cmd-palette');
             el.classList.remove('hidden');
@@ -363,10 +377,20 @@
             document.querySelectorAll('[data-cmd-item]').forEach(a => {
                 a.classList.toggle('hidden', term !== '' && !a.getAttribute('data-cmd-item').includes(term));
             });
+            const items = visibleCmdItems();
+            cmdIdx = items.length > 0 ? 0 : -1;
+            highlightCmdItem(cmdIdx);
         }
         document.addEventListener('keydown', e => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
-            if (e.key === 'Escape') closeCmdPalette();
+            const palette = document.getElementById('cmd-palette');
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); return; }
+            if (palette.classList.contains('hidden')) return;
+            if (e.key === 'Escape') { closeCmdPalette(); return; }
+            const items = visibleCmdItems();
+            if (!items.length) return;
+            if (e.key === 'ArrowDown') { e.preventDefault(); cmdIdx = (cmdIdx + 1) % items.length; highlightCmdItem(cmdIdx); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); cmdIdx = (cmdIdx - 1 + items.length) % items.length; highlightCmdItem(cmdIdx); }
+            if (e.key === 'Enter' && items[cmdIdx]) { e.preventDefault(); window.location.href = items[cmdIdx].href; }
         });
     </script>
 </body>
