@@ -90,6 +90,7 @@ Route::prefix('admin')
         Route::get('/lab-results/{labResult}/certificate', [LabResultController::class, 'downloadCertificate'])->name('lab-results.certificate');
 
         Route::get('/stock-ledger', [StockLedgerController::class, 'index'])->name('stock-ledger.index');
+        Route::get('/stock-ledger/export', [StockLedgerController::class, 'exportCsv'])->name('stock-ledger.export');
         Route::post('/stock-ledger/loss', [StockLedgerController::class, 'storeLoss'])->name('stock-ledger.loss.store');
         Route::post('/stock-ledger/{entry}/reverse', [StockLedgerController::class, 'reverse'])->name('stock-ledger.reverse');
         Route::post('/stock-ledger/period-close', [StockLedgerController::class, 'closePeriod'])->name('stock-ledger.period-close');

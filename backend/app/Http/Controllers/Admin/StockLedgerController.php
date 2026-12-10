@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StockLedgerController extends Controller
 {
@@ -34,6 +35,15 @@ class StockLedgerController extends Controller
             ->withQueryString();
 
         $batches = Batch::with('latestEffectiveResult')->orderByDesc('id')->get();
+        $batchBalances = $batches->map(function (Batch $b) {
+            $bal = $this->ledgerService->batchBalance($b->id);
+
+            return [
+                'batch' => $b,
+                'liters' => $bal['liters'],
+                'kg' => $bal['kg'],
+            ];
+        });
         $closedPeriods = StockPeriodClose::with(['closer', 'lines.storageLocation'])
             ->orderByDesc('period_end')
             ->limit(12)
@@ -45,8 +55,36 @@ class StockLedgerController extends Controller
             'locationSummary',
             'entries',
             'batches',
+            'batchBalances',
             'closedPeriods'
         ));
+    }
+
+    public function exportCsv(Request $request): StreamedResponse
+    {
+        $this->ledgerService->backfillMissingBatchIns();
+        $from = $request->input('date_from', now()->startOfMonth()->toDateString());
+        $to = $request->input('date_to', now()->endOfMonth()->toDateString());
+        $summary = $this->ledgerService->summaryByLocation($from, $to);
+
+        return response()->streamDownload(function () use ($summary, $from, $to) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['UCO Trace Stock Ledger Report', $from . ' to ' . $to]);
+            fputcsv($out, ['Location Code', 'Location Name', 'Opening (L)', 'In (L)', 'Losses (L)', 'Loss %', 'Adjustments (L)', 'Closing (L)']);
+            foreach ($summary as $row) {
+                fputcsv($out, [
+                    $row['location']->code,
+                    $row['location']->name,
+                    number_format($row['opening'], 2, '.', ''),
+                    number_format($row['in'], 2, '.', ''),
+                    number_format($row['losses'], 2, '.', ''),
+                    number_format($row['loss_pct'], 2, '.', ''),
+                    number_format($row['adjustments'], 2, '.', ''),
+                    number_format($row['closing'], 2, '.', ''),
+                ]);
+            }
+            fclose($out);
+        }, "stock-ledger-{$from}-to-{$to}.csv", ['Content-Type' => 'text/csv']);
     }
 
     public function storeLoss(Request $request): RedirectResponse
