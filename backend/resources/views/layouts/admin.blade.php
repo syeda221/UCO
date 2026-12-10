@@ -125,22 +125,73 @@
                         ];
                     @endphp
 
-                    @foreach($navItems as $item)
-                        @php $isActive = request()->routeIs($item['match']); @endphp
-                        <a href="{{ route($item['route']) }}"
-                           class="group flex items-center justify-between px-2.5 py-1.5 rounded-lg transition-colors {{ $isActive ? 'bg-[#1A1C19] text-white' : 'text-[#5D5F5B] hover:bg-[#F5F5F3] hover:text-[#141513]' }}">
-                            <span class="flex items-center gap-2.5">
-                                <span class="w-6 h-6 rounded-md flex items-center justify-center transition-colors {{ $isActive ? 'bg-[#B6F500] text-[#141513]' : 'bg-[#F5F5F3] text-[#5D5F5B] group-hover:bg-[#B6F500]/30 group-hover:text-[#141513]' }}">
-                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="{{ $item['fill'] ? 'currentColor' : 'none' }}" stroke="{{ $item['fill'] ? 'none' : 'currentColor' }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                        {!! $item['icon'] !!}
-                                    </svg>
-                                </span>
-                                <span class="font-semibold">{{ $item['label'] }}</span>
-                            </span>
-                            @if($isActive)
-                                <span class="w-2 h-2 rounded-full bg-[#B6F500] shadow-[0_0_8px_#B6F500]"></span>
-                            @endif
-                        </a>
+                    <a href="{{ route('admin.dashboard') }}"
+                       class="flex items-center justify-between px-2.5 py-2 rounded-lg transition-colors {{ request()->routeIs('admin.dashboard') ? 'bg-[#1A1C19] text-[#B6F500] font-bold' : 'text-[#5D5F5B] hover:bg-[#F5F5F3] hover:text-[#141513]' }}">
+                        <span>Overview</span>
+                    </a>
+
+                    @php
+                        $navGroups = [
+                            [
+                                'id' => 'master',
+                                'label' => 'Master Data',
+                                'open' => request()->routeIs('admin.vendors.*', 'admin.containers.*', 'admin.collectors.*', 'admin.storage-locations.*'),
+                                'items' => [
+                                    ['route' => 'admin.vendors.index', 'match' => 'admin.vendors.*', 'label' => 'Vendors'],
+                                    ['route' => 'admin.containers.index', 'match' => 'admin.containers.*', 'label' => 'Containers & QR'],
+                                    ['route' => 'admin.collectors.index', 'match' => 'admin.collectors.*', 'label' => 'Collectors'],
+                                    ['route' => 'admin.storage-locations.index', 'match' => 'admin.storage-locations.*', 'label' => 'Storage Locations'],
+                                ],
+                            ],
+                            [
+                                'id' => 'field',
+                                'label' => 'Field Operations',
+                                'open' => request()->routeIs('admin.events.*', 'admin.trips.*'),
+                                'items' => [
+                                    ['route' => 'admin.events.index', 'match' => 'admin.events.*', 'label' => 'Collection Events'],
+                                    ['route' => 'admin.trips.index', 'match' => 'admin.trips.*', 'label' => 'Daily Trips'],
+                                ],
+                            ],
+                            [
+                                'id' => 'batching',
+                                'label' => 'Batching & Quality',
+                                'open' => request()->routeIs('admin.batches.*', 'admin.lab-results.*', 'admin.stock-ledger.*'),
+                                'items' => [
+                                    ['route' => 'admin.batches.index', 'match' => 'admin.batches.*', 'label' => 'Batches'],
+                                    ['route' => 'admin.lab-results.index', 'match' => 'admin.lab-results.*', 'label' => 'Lab Results'],
+                                    ['route' => 'admin.stock-ledger.index', 'match' => 'admin.stock-ledger.*', 'label' => 'Stock Ledger'],
+                                ],
+                            ],
+                            [
+                                'id' => 'system',
+                                'label' => 'System & Audit',
+                                'open' => request()->routeIs('admin.audit-logs.*', 'admin.settings.*'),
+                                'items' => [
+                                    ['route' => 'admin.audit-logs.index', 'match' => 'admin.audit-logs.*', 'label' => 'Audit Logs'],
+                                    ['route' => 'admin.settings.index', 'match' => 'admin.settings.*', 'label' => 'Settings'],
+                                ],
+                            ],
+                        ];
+                    @endphp
+
+                    @foreach($navGroups as $grp)
+                        <div class="pt-1">
+                            <button type="button"
+                                    onclick="document.getElementById('nav-grp-{{ $grp['id'] }}').classList.toggle('hidden')"
+                                    class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider {{ $grp['open'] ? 'text-[#141513] bg-[#F5F5F3]' : 'text-[#7A7D78] hover:bg-[#F5F5F3] hover:text-[#141513]' }} transition-colors">
+                                <span>{{ $grp['label'] }}</span>
+                                <span class="text-[10px]">&#9662;</span>
+                            </button>
+                            <div id="nav-grp-{{ $grp['id'] }}" class="{{ $grp['open'] ? '' : 'hidden' }} mt-0.5 pl-2.5 space-y-0.5 border-l border-[#E6E7E3] ml-2.5">
+                                @foreach($grp['items'] as $item)
+                                    @php $isActive = request()->routeIs($item['match']); @endphp
+                                    <a href="{{ route($item['route']) }}"
+                                       class="block px-2.5 py-1.5 rounded-md transition-colors {{ $isActive ? 'bg-[#1A1C19] text-[#B6F500] font-bold' : 'text-[#5D5F5B] hover:bg-[#F5F5F3] hover:text-[#141513]' }}">
+                                        {{ $item['label'] }}
+                                    </a>
+                                @endforeach
+                            </div>
+                        </div>
                     @endforeach
                 </nav>
             </div>
@@ -197,6 +248,11 @@
                     <h1 class="font-display font-extrabold text-lg sm:text-xl text-[#141513] truncate">@yield('heading', 'Overview')</h1>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 sm:gap-3 max-w-full">
+                    <button type="button" onclick="openCmdPalette()"
+                            class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#F5F5F3] border border-[#E6E7E3] text-xs text-[#7A7D78] hover:border-[#1A1C19] transition">
+                        <span>Quick Jump...</span>
+                        <kbd class="px-1.5 py-0.5 rounded bg-white border border-[#E6E7E3] text-[10px] font-mono text-[#141513]">Ctrl+K</kbd>
+                    </button>
                     @yield('header_actions')
                 </div>
             </header>
@@ -256,6 +312,61 @@
             if (e.key === 'Escape') {
                 toggleAdminSidebar(false);
             }
+        });
+    </script>
+    <!-- Global Command Palette (Ctrl + K) -->
+    <div id="cmd-palette" class="fixed inset-0 z-50 hidden bg-[#141513]/40 backdrop-blur-xs flex items-start justify-center pt-20 px-4" onclick="if(event.target===this) closeCmdPalette()">
+        <div class="w-full max-w-md bg-white rounded-xl border border-[#E6E7E3] shadow-xl overflow-hidden">
+            <div class="p-3 border-b border-[#E6E7E3] flex items-center gap-2">
+                <input id="cmd-search" type="text" placeholder="Jump to page (e.g. Batches, New Batch, Stock Ledger, Vendors)..."
+                       oninput="filterCmdItems(this.value)"
+                       class="w-full text-xs bg-transparent focus:outline-none text-[#141513]">
+                <button type="button" onclick="closeCmdPalette()" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#F5F5F3] text-[#7A7D78]">ESC</button>
+            </div>
+            <div id="cmd-list" class="max-h-64 overflow-y-auto p-1.5 space-y-0.5 text-xs">
+                @foreach([
+                    ['Overview Dashboard', route('admin.dashboard')],
+                    ['Vendors Directory', route('admin.vendors.index')],
+                    ['Register New Vendor', route('admin.vendors.create')],
+                    ['Containers & QR', route('admin.containers.index')],
+                    ['Collectors', route('admin.collectors.index')],
+                    ['Storage Locations', route('admin.storage-locations.index')],
+                    ['Collection Events', route('admin.events.index')],
+                    ['Daily Trips', route('admin.trips.index')],
+                    ['Batches List', route('admin.batches.index')],
+                    ['Create New Batch', route('admin.batches.create')],
+                    ['Lab Results', route('admin.lab-results.index')],
+                    ['Stock Ledger', route('admin.stock-ledger.index')],
+                    ['Audit Logs', route('admin.audit-logs.index')],
+                    ['Settings', route('admin.settings.index')],
+                ] as $cmd)
+                    <a href="{{ $cmd[1] }}" data-cmd-item="{{ strtolower($cmd[0]) }}"
+                       class="block px-3 py-2 rounded-lg text-[#141513] font-medium hover:bg-[#1A1C19] hover:text-[#B6F500] transition">
+                        {{ $cmd[0] }}
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    </div>
+    <script>
+        function openCmdPalette() {
+            const el = document.getElementById('cmd-palette');
+            el.classList.remove('hidden');
+            const inp = document.getElementById('cmd-search');
+            inp.value = '';
+            filterCmdItems('');
+            setTimeout(() => inp.focus(), 20);
+        }
+        function closeCmdPalette() { document.getElementById('cmd-palette').classList.add('hidden'); }
+        function filterCmdItems(q) {
+            const term = q.trim().toLowerCase();
+            document.querySelectorAll('[data-cmd-item]').forEach(a => {
+                a.classList.toggle('hidden', term !== '' && !a.getAttribute('data-cmd-item').includes(term));
+            });
+        }
+        document.addEventListener('keydown', e => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); }
+            if (e.key === 'Escape') closeCmdPalette();
         });
     </script>
 </body>
