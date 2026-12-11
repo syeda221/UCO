@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'core/config.dart';
 import 'core/theme.dart';
@@ -7,10 +8,12 @@ import 'services/sync_engine.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SyncEngine.instance.registerBackgroundWorker();
   final token = await AppConfig.getToken();
 
   runApp(UcoCollectorApp(isLoggedIn: token != null && token.isNotEmpty));
+
+  // Register background worker after first frame so Login screen opens immediately.
+  unawaited(SyncEngine.instance.registerBackgroundWorker());
 }
 
 class UcoCollectorApp extends StatelessWidget {

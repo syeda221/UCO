@@ -71,13 +71,19 @@ class SyncEngine extends ChangeNotifier {
 
     _connSub?.cancel();
     _connSub = Connectivity().onConnectivityChanged.listen((results) {
-      final online = !results.contains(ConnectivityResult.none);
+      final online = results.any((r) => r != ConnectivityResult.none);
       final cameBackOnline = !_isOnline && online;
       _isOnline = online;
       notifyListeners();
 
       if (cameBackOnline) {
-        syncAllPending();
+        Future.delayed(const Duration(seconds: 1), () {
+          if (_isOnline) {
+            syncAllPending();
+          }
+        });
+      } else if (online) {
+        syncIfPending();
       }
     });
   }
@@ -85,7 +91,7 @@ class SyncEngine extends ChangeNotifier {
   Future<void> checkConnectivityAndSync() async {
     try {
       final initial = await Connectivity().checkConnectivity();
-      final online = !initial.contains(ConnectivityResult.none);
+      final online = initial.any((r) => r != ConnectivityResult.none);
       final changed = _isOnline != online;
       _isOnline = online;
       if (changed) notifyListeners();
