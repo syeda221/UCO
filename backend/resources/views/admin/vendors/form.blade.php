@@ -102,7 +102,23 @@
             @method('PUT')
         @endif
 
-        <div class="bg-white rounded-[24px] p-6 border border-[#E6E7E3] space-y-4 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+        <!-- Clean Tab Bar for Vendor Form -->
+        <div class="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-white border border-[#E6E7E3] shadow-xs">
+            <button type="button" onclick="showVendorTab('identity')" data-vtab-btn="identity"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-[#1A1C19] text-[#B6F500]">
+                1. Identity &amp; GPS
+            </button>
+            <button type="button" onclick="showVendorTab('compliance')" data-vtab-btn="compliance"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-[#5D5F5B] hover:bg-[#F5F5F3]">
+                2. Compliance &amp; Docs
+            </button>
+            <button type="button" onclick="showVendorTab('contacts')" data-vtab-btn="contacts"
+                    class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-[#5D5F5B] hover:bg-[#F5F5F3]">
+                3. Contact Chain
+            </button>
+        </div>
+
+        <div data-vtab="identity" class="bg-white rounded-xl p-4 sm:p-5 border border-[#E6E7E3] space-y-4 shadow-xs">
             <div class="flex items-center gap-3">
                 <span class="w-10 h-10 rounded-2xl bg-[#B6F500] text-[#141513] flex items-center justify-center shrink-0">
                     <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -321,7 +337,7 @@
             <p class="text-xs text-[#7A7D78]">Note: Field pickups farther than {{ (int) \App\Models\AppSetting::gpsThresholdMeters() }}m from these coordinates will automatically trigger an Admin GPS Mismatch Flag (collector work is not blocked).</p>
         </div>
 
-        <div class="bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] space-y-5 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+        <div data-vtab="compliance" class="hidden bg-white rounded-xl p-4 sm:p-5 border border-[#E6E7E3] space-y-4 shadow-xs">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="w-10 h-10 rounded-2xl bg-[#1A1C19] text-[#B6F500] flex items-center justify-center shrink-0">
@@ -501,7 +517,7 @@
             </label>
         </div>
 
-        <div class="bg-white rounded-[20px] sm:rounded-[24px] p-4 sm:p-6 border border-[#E6E7E3] space-y-4 shadow-[0_4px_20px_-2px_rgba(26,28,25,0.04)]">
+        <div data-vtab="contacts" class="hidden bg-white rounded-xl p-4 sm:p-5 border border-[#E6E7E3] space-y-4 shadow-xs">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3">
                     <span class="w-10 h-10 rounded-2xl bg-[#B6F500]/35 text-[#141513] flex items-center justify-center shrink-0">
@@ -572,6 +588,24 @@
             </a>
         </div>
     </form>
+
+    <script>
+        function showVendorTab(name) {
+            document.querySelectorAll('[data-vtab]').forEach(el => {
+                el.classList.toggle('hidden', el.getAttribute('data-vtab') !== name);
+            });
+            document.querySelectorAll('[data-vtab-btn]').forEach(btn => {
+                const active = btn.getAttribute('data-vtab-btn') === name;
+                btn.classList.toggle('bg-[#1A1C19]', active);
+                btn.classList.toggle('text-[#B6F500]', active);
+                btn.classList.toggle('text-[#5D5F5B]', !active);
+                btn.classList.toggle('hover:bg-[#F5F5F3]', !active);
+            });
+            if (name === 'identity' && typeof window.vendorMap !== 'undefined' && window.vendorMap) {
+                setTimeout(() => window.vendorMap.invalidateSize(), 50);
+            }
+        }
+    </script>
 
     @if($isEdit)
         <!-- 4. Standalone Document & Permit History + Direct Upload/Renew -->
