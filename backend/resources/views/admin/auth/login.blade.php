@@ -4,14 +4,15 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Sign In — UCO Trace</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-[#F9F9F7] text-[#141513] min-h-screen flex flex-col justify-between antialiased selection:bg-[#B6F500] selection:text-[#141513]">
+<body class="bg-[#F5F5F3] text-[#141513] min-h-dvh flex flex-col justify-between antialiased selection:bg-[#B6F500] selection:text-[#141513]">
     <!-- Minimal Top Header -->
-    <header class="w-full max-w-[1280px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 flex items-center justify-between gap-2">
+    <header class="w-full max-w-5xl mx-auto px-4 sm:px-8 pt-3 sm:pt-4 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div class="w-9 h-9 rounded-xl bg-[#1A1C19] flex items-center justify-center shadow-sm shrink-0">
                 <span class="w-2.5 h-2.5 rounded-full bg-[#B6F500] shadow-[0_0_8px_#B6F500]"></span>
@@ -27,11 +28,11 @@
         </div>
     </header>
 
-    <!-- Main Split Authentication Card (Stitch Design) -->
-    <main class="w-full max-w-[1280px] mx-auto px-4 sm:px-10 py-5 sm:py-8 flex-1 flex items-center justify-center">
-        <div class="w-full max-w-[1060px] lg:min-h-[600px] bg-white rounded-[22px] sm:rounded-[28px] shadow-[0_24px_60px_-15px_rgba(26,28,25,0.14)] border border-[#E6E7E3] grid grid-cols-12 overflow-hidden relative">
-            <!-- Left Matte Obsidian Panel (below form on mobile so Sign In appears immediately) -->
-            <div class="order-2 lg:order-1 col-span-12 lg:col-span-5 bg-[#1A1C19] text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+    <!-- Main Split Authentication Card (Compact Single-Screen) -->
+    <main class="w-full max-w-5xl mx-auto px-4 sm:px-8 py-3 flex-1 flex items-center justify-center">
+        <div class="w-full max-w-4xl bg-white rounded-2xl shadow-sm border border-[#E6E7E3] grid grid-cols-12 overflow-hidden relative">
+            <!-- Left Matte Obsidian Panel (hidden on mobile for instant zero-scroll sign in) -->
+            <div class="hidden lg:flex lg:col-span-5 bg-[#1A1C19] text-white p-6 flex-col justify-between relative overflow-hidden">
                 <!-- Subtle Route Network & Contour Background Graphic -->
                 <div class="absolute inset-0 pointer-events-none opacity-35">
                     <svg class="w-full h-full object-cover" fill="none" viewBox="0 0 500 700" xmlns="http://www.w3.org/2000/svg">
@@ -80,7 +81,7 @@
                 </div>
 
                 <!-- Feature Integrity Highlights -->
-                <div class="relative z-10 flex flex-col gap-5 my-8">
+                <div class="relative z-10 flex flex-col gap-3.5 my-4">
                     <div class="flex items-start gap-3.5">
                         <div class="w-9 h-9 rounded-xl bg-[#272A25] border border-white/10 text-[#B6F500] flex items-center justify-center shrink-0">
                             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
