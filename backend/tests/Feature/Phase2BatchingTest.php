@@ -312,20 +312,7 @@ class Phase2BatchingTest extends TestCase
             'expires_at' => now()->addDay(),
         ]);
 
-        // Disputed without acknowledgement is rejected.
-        $this->actingAs($admin)->post(route('admin.batches.store'), [
-            'mode' => 'mass_balance',
-            'storage_location_id' => $loc1->id,
-            'selected' => [$e1->id, $e2->id],
-            'allocations' => [
-                $e1->id => ['liters' => '100'],
-                $e2->id => ['liters' => '100'],
-            ],
-            'confirm_append_only' => '1',
-        ])->assertRedirect(route('admin.batches.create'))
-            ->assertSessionHasErrors("allocations.{$e2->id}.disputed_acknowledged");
-
-        // With acknowledgement it succeeds.
+        // Disputed collection is blocked from batching even if acknowledged.
         $this->actingAs($admin)->post(route('admin.batches.store'), [
             'mode' => 'mass_balance',
             'storage_location_id' => $loc1->id,
@@ -333,6 +320,21 @@ class Phase2BatchingTest extends TestCase
             'allocations' => [
                 $e1->id => ['liters' => '100'],
                 $e2->id => ['liters' => '100', 'disputed_acknowledged' => '1'],
+            ],
+            'confirm_append_only' => '1',
+        ])->assertRedirect(route('admin.batches.create'))
+            ->assertSessionHasErrors("allocations.{$e2->id}.liters");
+
+        // Once resolved/confirmed, batching succeeds.
+        $e2->confirmation->update(['status' => 'confirmed']);
+
+        $this->actingAs($admin)->post(route('admin.batches.store'), [
+            'mode' => 'mass_balance',
+            'storage_location_id' => $loc1->id,
+            'selected' => [$e1->id, $e2->id],
+            'allocations' => [
+                $e1->id => ['liters' => '100'],
+                $e2->id => ['liters' => '100'],
             ],
             'confirm_append_only' => '1',
         ])->assertRedirect();

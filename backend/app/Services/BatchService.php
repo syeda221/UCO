@@ -222,12 +222,9 @@ class BatchService
             $confirmationStatus = $event->confirmation?->status ?? 'none';
             $disputedAcknowledged = ! empty($spec['disputed_acknowledged']);
             if ($confirmationStatus === 'disputed') {
-                $disputedCount++;
-                if (! $disputedAcknowledged) {
-                    throw ValidationException::withMessages([
-                        "allocations.{$eventId}.disputed_acknowledged" => "Collection #{$eventId} is marked Disputed by the vendor — tick acknowledgement to include it.",
-                    ]);
-                }
+                throw ValidationException::withMessages([
+                    "allocations.{$eventId}.liters" => "Collection #{$eventId} is marked Disputed by the vendor and is blocked from batching.",
+                ]);
             }
 
             $vendor = $event->vendor;
